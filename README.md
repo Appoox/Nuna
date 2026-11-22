@@ -5,8 +5,10 @@ government, with the evidence behind each one. Built with Django 5.2 and
 Wagtail 7.4 on PostgreSQL 18. The site does not have a name yet.
 
 So far it holds the project scaffold, the first two lists (speakers and
-topics), and sources with their saved copies. The other data models, the
-public API and the production setup arrive in later changes.
+topics), sources with their saved copies, and fact sheets and actions with
+their citations, corrections and public IDs. Fact sheets, actions, sources,
+speakers and topics can each have a cover image and video. The archiving
+job, the public API and the production setup arrive in later changes.
 
 ## Requirements
 
@@ -43,8 +45,8 @@ Code edits reload the development server automatically. Rebuild the image
 | Path | What it is |
 | --- | --- |
 | `config/` | Project settings, URL routes and the server entry point |
-| `entries/` | Speakers and topics; fact sheets and actions join them later |
-| `evidence/` | Sources and their saved copies; citations join them later |
+| `entries/` | Speakers, topics, fact sheets, actions, corrections, covers and the public ID letters |
+| `evidence/` | Sources, their saved copies, and citations |
 | `manage.py` | Django's command-line tool |
 | `pyproject.toml`, `uv.lock` | Dependencies and their exact pinned versions |
 | `Dockerfile`, `compose.yaml` | The development environment |

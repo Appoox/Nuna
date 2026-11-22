@@ -8,3 +8,9 @@ class EntriesConfig(AppConfig):
 
     name = "entries"
     verbose_name = "Entries"
+
+    def ready(self):
+        """Once every model is loaded, attach the handlers that refuse protected deletions."""
+        from .protection import connect_signal_handlers
+
+        connect_signal_handlers()

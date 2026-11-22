@@ -71,6 +71,8 @@ INSTALLED_APPS = [
     "entries",
     "evidence",
     # Wagtail: the editing interface and everything it needs.
+    # Settings edited in the admin, such as the letters of the public IDs.
+    "wagtail.contrib.settings",
     "wagtail.embeds",
     "wagtail.sites",
     "wagtail.users",
@@ -228,8 +230,15 @@ STORED_FILE_EXTENSIONS = [
 ]
 
 # The largest stored file that may be uploaded, in megabytes (1 MB is counted
-# as 1024 x 1024 bytes).
+# as 1024 x 1024 bytes). The same limit applies to cover videos (below).
 STORED_FILE_MAX_MB = int(env("STORED_FILE_MAX_MB", "500"))
+
+# Covers: the optional image and video shown with a fact sheet, a source, a
+# speaker or a topic (see entries.models.covers). The image goes into
+# Wagtail's own image library, which has its own type and size rules. The
+# video is a file stored on this server; these are the types it may have,
+# judged by the file name's extension. Its size limit is STORED_FILE_MAX_MB.
+COVER_VIDEO_EXTENSIONS = ["mp4", "webm"]
 
 
 # ---------------------------------------------------------------------------
@@ -241,6 +250,11 @@ WAGTAIL_SITE_NAME = env("WAGTAIL_SITE_NAME", "Fact tracker")
 
 # Full address of the site, used for links in emails Wagtail sends to editors.
 WAGTAILADMIN_BASE_URL = env("WAGTAILADMIN_BASE_URL", "http://localhost:8000")
+
+# Wagtail saves the draft of a fact sheet by itself while it is being edited
+# (autosave); it never publishes. It stays on by the owner's decision, so
+# Wagtail's default is used. WAGTAIL_AUTOSAVE_INTERVAL = 0 would switch it
+# off for every model with version history.
 
 # Search inside the Wagtail admin uses the database: no separate search server.
 WAGTAILSEARCH_BACKENDS = {

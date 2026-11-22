@@ -29,7 +29,12 @@ undecided, and what must be asked before each remaining step.
 3. **One step at a time.** After delivering a patch, stop. Start the next step
    only when the owner says the previous patch is applied and has passed.
 4. **Every patch comes with a test checklist** the owner can tick off: exact
-   commands, and what to look for in the admin. Put it in the chat reply.
+   commands, and what to look for in the admin. Make it interactive: publish
+   it as a private Artifact page with a tick box for each step, a copy button
+   for each command, and the ticks remembered in the owner's browser. Give
+   its link in the chat reply, with a short summary of the steps. If the
+   session cannot publish an Artifact, put the checklist in the chat reply as
+   a Markdown task list (`- [ ]`) and say so.
 5. **Comment all code**, including configuration files, migrations and tests.
    **Never remove existing comments**; update them when the code changes.
 6. **Report honestly.** Say what you verified and what you could not. List
@@ -70,7 +75,8 @@ Steps for every patch:
 5. Attach the `.patch` file to your reply, so the owner can download it from
    the chat. If the session has no way to attach a file, stop and tell the
    owner. Never push a branch, open a pull request or add the patch to the
-   repository as a substitute.
+   repository as a substitute. Publish the interactive test checklist
+   (working rule 4) and link it in the same reply.
 6. Record the new baseline: `git write-tree` prints the id of the staged
    tree. It marks "everything delivered so far" without making a commit.
 7. Number patches in order, continuing across chats from the last one listed
@@ -161,7 +167,8 @@ the two `-f` options again whenever the image has to be rebuilt.
   `<app>/models/__init__.py`.
 - Wagtail admin screens are `SnippetViewSet` classes in `<app>/wagtail_hooks.py`
   with `add_to_admin_menu = True`. Every model gets its own main-menu item.
-  Menu order: Fact sheets 110, Actions 120, Sources 130, Speakers 140, Topics 150.
+  Menu order: Fact sheets 110, Actions 120, Sources 130, Speakers 140, Topics 150,
+  Public IDs 160 (a Wagtail setting, moved from the Settings menu).
 - Bilingual text is a pair of fields, `<name>_en` and `<name>_ml`.
   `entries.models.lookups.BilingualName` shows the pattern for names.
 - Tests live in `<app>/tests/test_*.py`. Admin screens are tested through the
@@ -175,7 +182,21 @@ the two `-f` options again whenever the image has to be rebuilt.
 - Inline children (`Orderable` with a `ParentalKey`) list their form fields
   in their own `panels`; the parent only names the `InlinePanel`.
 - Tests that upload files send them to a temporary folder: see
-  `TemporaryMediaMixin` in `evidence/tests/test_sources.py`.
+  `TemporaryMediaMixin` in `evidence/tests/test_sources.py` (and its copy in
+  `entries/tests/utils.py`, as `entries` never imports from `evidence`, tests
+  included).
+- Covers: a model gets the optional cover by inheriting
+  `entries.models.covers.Cover` and adding `cover_panel()` as the last item
+  of its `panels`.
+- Entries (`entries.models.Entry`) are snippets with drafts, versions and
+  preview. Their publishing rules live in `publishing_errors()`, which the
+  admin's `EntryChecksMixin` (in `entries/wagtail_hooks.py`) runs when
+  Publish is pressed. Rules that hold for every save live in `clean()`, or in
+  `saving_errors()` when they involve the inline rows, which the same mixin
+  runs on every save. Deletion and unpublishing are refused in
+  `entries/protection.py`, the model and the admin hooks.
+- Tests that need both apps, such as fact sheets with their citations, live
+  in `evidence/tests/`.
 
 ## Build plan
 
@@ -185,12 +206,13 @@ Delivered so far:
 - `0002` speakers and topics
 - `0003` this handoff
 - `0004` sources and saved copies (`evidence` app)
+- `0005` fact sheets with their citations and corrections, public IDs, and
+  covers on fact sheets, sources, speakers and topics
+- `0006` actions with their citations, corrections and cover
 
 Remaining, in this order. Each is one patch. Ask the questions listed for the
 step in `docs/spec.md` before building it.
 
-5. Fact sheets, with their citations and corrections
-6. Actions, with their citations and corrections
 7. The Wayback capture job (Django-Q2)
 8. The public API and bulk downloads (`api` app)
 9. Sample data

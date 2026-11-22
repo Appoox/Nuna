@@ -1,7 +1,7 @@
 # Specification
 
 The agreed design of the fact tracker's backend, as decided by the owner up to
-16 November 2026. Anything not written here is **not decided**: ask.
+19 November 2026. Anything not written here is **not decided**: ask.
 
 Contents: [Scope](#1-scope) · [Data model](#2-data-model) · [Choices](#3-choices) ·
 [Rules](#4-rules) · [Left out on purpose](#5-left-out-on-purpose) ·
@@ -19,6 +19,9 @@ Contents: [Scope](#1-scope) · [Data model](#2-data-model) · [Choices](#3-choic
 - The site is meant to be cited, so entries have permanent IDs, sources are
   archived, and nothing published is ever deleted.
 - Everything is bilingual: English and Malayalam.
+- Fact sheets, actions, sources, speakers and topics may each have a cover:
+  an image, and optionally a video (decided 18–19 November 2026). A cover is
+  never required.
 - There is one editor, the owner. There is no review workflow.
 - The front end is on hold. One decision about it is fixed: each entry has a
   single page showing English and Malayalam together.
@@ -31,6 +34,8 @@ How to read the diagrams:
   `Action` also use `DraftStateMixin`, `RevisionMixin`, `PreviewableMixin` and
   `ClusterableModel`: drafts, version history and preview. `Source` is a
   `ClusterableModel` so its saved copies are edited inside its form.
+- `«setting»` is a Wagtail setting: one row for the whole site, edited on its
+  own admin screen.
 - `«inline»` is an `Orderable` child with a `ParentalKey`, edited inside its
   parent's form.
 - `«abstract»` is an abstract Django model with no table.
@@ -45,8 +50,8 @@ Which app holds what:
 
 | App | Models |
 | --- | --- |
-| `entries` | `Speaker`, `Topic` (built), `Entry`, `FactSheet`, `Action`, `Correction` and its two subclasses |
-| `evidence` | `Source`, `Capture` (built), `Citation` and its four subclasses |
+| `entries` | `Speaker`, `Topic`, `Cover`, `PublicIdSettings`, `Entry`, `FactSheet`, `Action`, `Correction`, `FactSheetCorrection`, `ActionCorrection` (all built) |
+| `evidence` | `Source`, `Capture`, `Citation`, `StatementCitation`, `TruthCitation`, `ActionCitation`, `ContradictedCitation` (all built) |
 | `api` | No models: the read-only API and the bulk downloads |
 
 `Correction` and its two subclasses live in `entries` (decided 15 November
@@ -61,7 +66,8 @@ lists both apps use (`*_language`, `*_precision`) are in `entries/choices.py`.
 A fact sheet is one statement by one speaker on one date: who said it, when,
 the exact quote, a one-line summary, the rating and the truth. A repeat of an
 earlier statement is a new fact sheet whose `repeat_of` points to the first
-sheet. `Entry` holds what fact sheets and actions share.
+sheet. `Entry` holds what fact sheets and actions share, including the cover
+fields (figure 5). `PublicIdSettings` holds the letters of the public IDs.
 
 ```mermaid
 %% Figure 1: a fact sheet is one statement by one speaker on one date.
@@ -89,6 +95,11 @@ class Speaker {
   name_en : CharField
   name_ml : CharField
 }
+class PublicIdSettings {
+  <<setting>>
+  fact_sheet_prefix : CharField
+  action_prefix : CharField
+}
 class FactSheet {
   <<snippet>>
   statement_en : TextField
@@ -114,6 +125,7 @@ Entry <|-- FactSheet
 Entry "0..*" --> "0..*" Topic : topics
 FactSheet "0..*" --> "1" Speaker : speaker
 FactSheet "0..*" --> "0..1" FactSheet : repeat_of
+Entry ..> PublicIdSettings : display_id() reads the letters
 ```
 
 ### 2.2 Actions
@@ -121,7 +133,11 @@ FactSheet "0..*" --> "0..1" FactSheet : repeat_of
 An action contradicts exactly one statement. Either `contradicted_fact_sheet`
 links to the fact sheet that holds it, or the other `contradicted_*` fields
 store the statement inside the action. Never both, never neither. `actor` is
-who took the action.
+who took the action. Both at once is refused on every save, drafts included;
+neither is refused when publishing (decided 19 November 2026). The form has
+the fact sheet chooser, then a folded section "Or: the statement, stored
+here" with the stored statement's fields and citations (decided 19 November
+2026).
 
 ```mermaid
 %% Figure 2: an action contradicts exactly one statement. That statement is either a linked
@@ -285,6 +301,53 @@ Correction <|-- FactSheetCorrection
 Correction <|-- ActionCorrection
 ```
 
+### 2.5 Covers
+
+Decided 18–19 November 2026. Every fact sheet, action, source, speaker and topic
+may have a cover. `Cover` is an abstract model, so its fields are copied into
+each of them. The image comes from Wagtail's own image library, which makes
+resized copies for lists and share previews. The video is a file stored on
+the server; when both are set, the image is the video's still frame. Every
+cover field is optional.
+
+```mermaid
+%% Figure 5: the optional cover. Cover is abstract: its fields are copied into each model below.
+%% Boxes marked «see fig.» are models whose fields are shown in figures 1, 2 and 3.
+classDiagram
+direction TB
+class Cover {
+  <<abstract>>
+  cover_image : ForeignKey
+  cover_video : FileField
+  cover_alt_en : CharField
+  cover_alt_ml : CharField
+  cover_caption_en : TextField
+  cover_caption_ml : TextField
+  cover_credit : CharField
+  cover_origin_url : URLField
+}
+class Image {
+  <<Wagtail image library>>
+}
+class Entry {
+  <<see fig. 1>>
+}
+class Source {
+  <<see fig. 3>>
+}
+class Speaker {
+  <<see fig. 1>>
+}
+class Topic {
+  <<see fig. 1>>
+}
+Cover <|-- Entry
+Cover <|-- Source
+Cover <|-- Speaker
+Cover <|-- Topic
+Cover "0..*" --> "0..1" Image : cover_image
+```
+
 ## 3. Choices
 
 | Field | Values |
@@ -299,6 +362,7 @@ Correction <|-- ActionCorrection
 | `Capture.method` | wayback · archive_today · stored_file |
 | `Capture.status` | pending · ok · failed |
 | `Correction.kind` | correction · clarification · update |
+| Cover video file types | mp4 · webm (`COVER_VIDEO_EXTENSIONS` in `config/settings.py`) |
 
 `archive_link` was removed from `Source.kind` on 15 November 2026: the kind
 says what a source is, and that it survives only as an archive is shown by its
@@ -309,23 +373,44 @@ saved copies. `social_media_post` was added the same day.
 1. **Public IDs.** `public_id` is assigned the first time an entry is
    published, with one sequence for fact sheets and another for actions. The
    prefix letters (`C` and `A` unless changed) are set once in the site
-   settings before launch. Drafts have no number.
+   settings before launch. Drafts have no number. An ID is written as the
+   letters, a hyphen and the number, with no leading zeros: `C-123`
+   (decided 18–19 November 2026). The letters are edited on the admin's
+   "Public IDs" screen. Each kind's letters can be changed until the first
+   entry of that kind is published, and are locked after that.
 2. **Retract, never delete.** A published entry is never deleted. Retracting
    sets `retracted_on` and a reason, and the entry stays public with a notice.
    Only drafts that were never published can be deleted. A source or speaker
-   that an entry uses cannot be deleted.
+   that an entry uses cannot be deleted. Neither can a topic that an entry
+   uses (decided 18–19 November 2026). A published entry also cannot be
+   unpublished or given an expiry date; a publish can still be scheduled
+   for later (decided 18–19 November 2026). A retraction needs both its date
+   and a reason in at least one language.
 3. **Publishing a fact sheet** needs the statement summary in at least one
    language, a rating, a speaker, a date, the exact quote and at least one
    statement citation. It also needs at least one truth citation, unless the
    rating is Unsupported. The quote's translation, the verdict, the
    explanation, the "facts checked on" date (`truth_as_of`), the speaker's
    title and topics are optional. Drafts can be saved without any of this.
+   Publishing also needs a slug (decided 18–19 November 2026) and the quote's
+   language (confirmed 19 November 2026). The checks run when Publish is
+   pressed, including when a publish is scheduled for later.
 4. **Publishing an action** needs a title and description in at least one
    language, a date, a type, who acted, why it matters (`significance`), at
    least one citation for the action, and the contradicted statement: either a
    linked fact sheet, or a stored statement with its speaker, date, exact
-   quote and at least one citation.
+   quote and at least one citation. It also needs a slug. A linked fact sheet
+   must be published first; the action can be saved as a draft before that
+   (decided 19 November 2026). The stored statement's quote language, the
+   speaker's title then and the translation are optional (decided 19 November
+   2026). Drafts can be saved without any of this, but never with both a
+   linked fact sheet and a stored statement. Only actions of the kind
+   "contradiction" can be saved for now.
 5. **Repeats.** `repeat_of` must point to a sheet that is not itself a repeat.
+   A sheet cannot repeat itself, and a sheet that others repeat cannot become
+   a repeat. A repeat may be saved as a draft before the sheet it repeats is
+   published, but it can only be published once that sheet is (decided
+   18–19 November 2026). A sheet that others repeat cannot be deleted.
 6. **Languages.** Either language can be written first. There is no separate
    Malayalam address and no "language ready" rule.
 7. **Speakers and topics.** Each needs a name in at least one language. The
@@ -366,8 +451,34 @@ saved copies. `social_media_post` was added the same day.
     checked: a file that is already stored is never refused later.
 16. **Partial dates.** When a date's precision is month or year, the date is
     stored exactly as typed. Only the display hides the part that is not
-    known. This holds for a source's publication date now, and for the dates
-    on fact sheets and actions when they are built.
+    known. This holds for a source's publication date, a fact sheet's date,
+    and an action's two dates (when it acted, and when a stored statement
+    was made).
+17. **Slugs.** A fact sheet's English slug is filled in from the English
+    summary when left empty, and can be changed at any time, also after
+    publishing (decided 18–19 November 2026). Malayalam text gives no slug, so a
+    sheet with only a Malayalam summary needs one typed in before publishing.
+    Actions work the same way, from the English title (decided 19 November
+    2026).
+18. **The explanation** (`truth_en`, `truth_ml`) allows Wagtail's full default
+    rich text: headings, bold, italic, lists, horizontal rule, links, links to
+    documents, images and embeds (decided 18–19 November 2026, after the concern
+    that images, documents and embeds are not archived like sources was
+    raised). An action's description and "why it matters" allow the same
+    (decided 19 November 2026).
+19. **Autosave.** Wagtail's autosave of drafts stays on for fact sheets and
+    actions (decided 18–19 November 2026). It never publishes.
+20. **Preview.** While there is no front end, a fact sheet's admin preview is a
+    plain page with every public field in both languages, the citations with
+    their saved copies, the repeats and the corrections (decided 18–19
+    November 2026). Actions get the same kind of preview, and a fact sheet's
+    preview also lists the actions that contradict it (decided 19 November
+    2026).
+21. **Covers.** See section 2.5. A cover video must be an mp4 or webm file, no
+    larger than `STORED_FILE_MAX_MB`, and is stored as
+    `covers/<year>/<month>/<name>`. As with stored files, only a new upload is
+    checked. Deleting an image from the image library removes it from the
+    covers that used it.
 
 ## 5. Left out on purpose
 
@@ -385,7 +496,9 @@ Do not add these without asking:
 
 - **Page addresses** wait for the front end. The owner chose an English slug
   earlier, so `Entry.slug` stays. The address pattern is not decided.
-- **The bilingual page's layout** waits for the front end.
+- **The bilingual page's layout** waits for the front end. The owner is making
+  a mock-up of it (19 November 2026). Layout ideas were discussed in chat;
+  nothing about them is decided.
 - **Hosting** is not decided. The recommendation given was one small VPS
   running Docker Compose.
 - **Cloudflare R2** is being considered for backup, storage or both.
@@ -401,14 +514,13 @@ limit: ask about anything else that is unclear.
   (rules 8 and 13 to 16).
 
 **5. Fact sheets**
-- Is `slug` typed by hand or generated, and from what?
-- Which formatting is allowed in the `truth_*` rich text?
-- Wagtail autosaves snippets that keep revisions. Keep that for fact sheets?
-- What should the snippet preview show while there is no front end?
-- May a repeat be saved before the sheet it repeats is published?
+- Answered on 18 and 19 November 2026. The decisions are in sections 1, 2.5, 3 and
+  4 (rules 1 to 5 and 16 to 21).
 
 **6. Actions**
-- How does the form switch between a linked fact sheet and a stored statement?
+- Answered on 19 November 2026. The decisions are in section 2.2 and rules
+  1, 3, 4 and 16 to 20. The owner chose to have patch 6 built before patch 5
+  was tested.
 
 **7. The Wayback job**
 - Where do the Internet Archive API keys come from, and who creates the account?
@@ -423,6 +535,9 @@ limit: ask about anything else that is unclear.
 - The URL prefix and version, the page size, and which filters are offered.
 - The shape of the CSV files, given that an entry has many citations.
 - Are the download files built on request or regenerated on publish?
+
+**Open whenever the front end's addresses are decided**
+- Should slugs then be unique, and only among published entries?
 
 **9. Sample data**
 - Sample entries must be plainly fictional. Never attribute an invented
@@ -477,6 +592,63 @@ Made while building patch 4, in the same way:
   in `config/settings.py`, not in `.env`.
 - The migration was formatted with black, to match the first migration.
 
+Made while building patch 5, in the same way:
+
+- **Publishing also needs the quote's language** (rule 3), so the page can
+  tell the original from the translation. The specification listed neither
+  "needed" nor "optional" for it. Confirmed by the owner on 19 November
+  2026; for actions it was made optional instead.
+- The ID letters are one to five capital letters, A to Z. The setting's
+  screen is called "Public IDs", sits in the main menu at 160, and is not in
+  Wagtail's "Settings" menu. The action letter is added with actions.
+- Slugs: at most 100 characters, cut at a whole word; not unique.
+- A citation's end time needs a start time and cannot come before it; a page
+  number starts at 1. Times are typed in seconds and shown as m:ss or h:mm:ss.
+- A correction needs a note in at least one language, which the database also
+  enforces. Its date starts as today. Corrections are an ordered list,
+  arranged by hand.
+- Fact sheet form layout: statement, who and when, statement citations, what
+  is true, truth citations, repeat of, topics (tick boxes), slug,
+  corrections, retraction (folded), cover (folded). The cover is the last,
+  folded section on every form, sources included.
+- Fact sheet list: summary with ID, rating, speaker, date, retraction,
+  updated, status; filters by rating and speaker; newest added first. Search
+  looks at the summaries, the quote and its translation.
+- The preview template is plain HTML with a few lines of layout, not a design.
+- Cover fields: alt text 500 characters, credit 200, origin link 2000, video
+  path 500. A cover video may be set without a cover image. Deleting an image
+  from the image library empties the cover image of every item that used it,
+  rather than being refused. The image uses Wagtail's own upload rules (by default up to 10 MB;
+  avif, gif, jpg, jpeg, png and webp).
+- Wagtail's "Copy" action on a fact sheet makes a new draft with no number.
+- The rules are enforced in the database or in the models as well as in the
+  admin: deleting a published entry or a used topic is refused from any code,
+  and `unpublish()` refuses.
+
+Made while building patch 6, in the same way:
+
+- The action's kind is shown on the form but cannot be changed; the model
+  refuses any kind but "contradiction".
+- Fact sheets and actions must have different ID letters, or C-1 could mean
+  either.
+- Action form layout: title, kind, type, who acted, date; what was done; why
+  it matters; action citations; the fact sheet chooser; the folded stored
+  statement with its citations (labelled "Statement citation"); topics,
+  slug, corrections, retraction (folded), cover (folded).
+- "Both" counts any stored field (the date's precision excepted, as it
+  always has a value) and the stored statement's citations. The citations
+  are checked in the admin on every save, autosave included.
+- A description or "why it matters" holding only an empty paragraph counts
+  as missing; one holding only an image or an embed counts as written.
+- Titles hold up to 500 characters.
+- Action list: title with ID, type, who acted, date, the statement it
+  contradicts (the fact sheet's ID, or "Stored statement"), retraction,
+  updated, status; filters by type and who acted; newest added first. Search
+  looks at the titles and the stored quote. The menu icon is Wagtail's
+  "tasks" icon.
+- The speaker of a stored statement is protected from deletion like the
+  actor, and so is a fact sheet that an action links to.
+
 ## 9. Useful facts
 
 Checked on 15 November 2026. Check again before relying on them.
@@ -515,3 +687,17 @@ Checked on 15 November 2026. Check again before relying on them.
   new source with its own copies of the link copies. A stored file is not
   carried over: it has to be uploaded again or that copy removed.
 - A web address typed without `http://` or `https://` is saved with `https://`.
+- Wagtail's autosave saves the draft shortly after each change and reuses one
+  version per editing session, rather than adding a version every time.
+- A snippet list that names its own columns loses Wagtail's draft/live status
+  column; the fact sheet list adds it back by hand.
+- Wagtail records which items use which (its "usage" and delete protection)
+  once a save is committed to the database. Tests that rely on it have to run
+  that step by hand (`captureOnCommitCallbacks(execute=True)`).
+- Wagtail's `nested_form_data` test helper turns a list into numbered fields,
+  so a list of chosen topics is added to the form data after it.
+- A refused deletion inside a test breaks the test's database transaction
+  unless it is wrapped in `transaction.atomic()`.
+- An `InlinePanel` placed inside a folded `MultiFieldPanel` works in
+  Wagtail 7.4: its rows can be added there (checked in a browser on
+  19 November 2026).

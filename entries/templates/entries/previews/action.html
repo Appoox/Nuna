@@ -1,0 +1,153 @@
+{% comment %}
+    The admin's preview of an action (see Action.get_preview_template).
+
+    Like the fact sheet preview: a plain page that shows every public field
+    in both languages, the evidence of the action, the statement it
+    contradicts (a linked fact sheet, or the statement stored in the action
+    with its citations), the corrections and the cover. Only reached from
+    the admin's preview button.
+
+    `object` is the action as it stands in the form, which may not be saved
+    yet. Malayalam text is marked lang="ml". A source's `notes` are internal
+    and never shown (see citations.html).
+{% endcomment %}
+{% load wagtailcore_tags wagtailimages_tags %}<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Preview: {{ object }}</title>
+    <style>
+        /* Just enough layout to read the page: no design has been chosen. */
+        body { font-family: sans-serif; line-height: 1.5; max-width: 60rem; margin: 0 auto; padding: 1rem; }
+        .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; }
+        @media (max-width: 40rem) { .pair { grid-template-columns: 1fr; } }
+        .notice { border: 2px solid; padding: 0.5rem 1rem; }
+        .muted { color: #555; }
+        section { border-top: 1px solid #ccc; margin-top: 1.5rem; }
+        blockquote { margin: 0.5rem 0; padding-left: 1rem; border-left: 4px solid #999; }
+        img, video { max-width: 100%; height: auto; }
+        [lang="ml"] { font-size: 1.05em; }
+    </style>
+</head>
+<body>
+    <p class="muted">Admin preview. There is no public page yet.</p>
+
+    {% if object.is_retracted %}
+        <div class="notice">
+            <strong>Retracted on {{ object.retracted_on|date:"j F Y" }}.</strong>
+            <div class="pair">
+                <p>{{ object.retraction_reason_en }}</p>
+                <p lang="ml">{{ object.retraction_reason_ml }}</p>
+            </div>
+        </div>
+    {% endif %}
+
+    <p>
+        <strong>{% if object.public_id %}{{ object.display_id }}{% else %}Draft: no ID yet{% endif %}</strong>
+        · {{ object.get_kind_display }}
+        · Type: <strong>{{ object.get_action_type_display|default:"not chosen" }}</strong>
+        {% if object.slug %}· Slug: <code>{{ object.slug }}</code>{% endif %}
+    </p>
+
+    {% if object.cover_image or object.cover_video %}
+        <figure>
+            {% if object.cover_video %}
+                {# The cover image, if any, is the video's still frame. #}
+                <video controls src="{{ object.cover_video.url }}"{% if object.cover_image %}{% image object.cover_image width-1280 as poster %} poster="{{ poster.url }}"{% endif %}></video>
+            {% else %}
+                {% image object.cover_image width-1280 alt=object.cover_alt_en %}
+            {% endif %}
+            <figcaption>
+                <div class="pair">
+                    <span>{{ object.cover_caption_en }}</span>
+                    <span lang="ml">{{ object.cover_caption_ml }}</span>
+                </div>
+                <span class="muted">
+                    Alt text: {{ object.cover_alt_en|default:"–" }} / <span lang="ml">{{ object.cover_alt_ml|default:"–" }}</span>
+                    {% if object.cover_credit %}· Credit: {{ object.cover_credit }}{% endif %}
+                    {% if object.cover_origin_url %}· <a href="{{ object.cover_origin_url }}">Origin</a>{% endif %}
+                </span>
+            </figcaption>
+        </figure>
+    {% endif %}
+
+    <div class="pair">
+        <h1>{{ object.title_en }}</h1>
+        <h1 lang="ml">{{ object.title_ml }}</h1>
+    </div>
+    <p>{{ object.actor|default:"Who acted: not chosen" }} · {{ object.acted_on_display|default:"date not entered" }}</p>
+
+    <section>
+        <h2>What was done</h2>
+        <div class="pair">
+            <div>{{ object.description_en|richtext }}</div>
+            <div lang="ml">{{ object.description_ml|richtext }}</div>
+        </div>
+        <h3>Evidence of the action</h3>
+        {% include "entries/previews/citations.html" with citations=object.action_citations.all %}
+    </section>
+
+    <section>
+        <h2>Why it matters</h2>
+        <div class="pair">
+            <div>{{ object.significance_en|richtext }}</div>
+            <div lang="ml">{{ object.significance_ml|richtext }}</div>
+        </div>
+    </section>
+
+    <section>
+        <h2>The statement it contradicts</h2>
+        {% if object.contradicted_fact_sheet %}
+            {% with sheet=object.contradicted_fact_sheet %}
+                <p>Fact sheet: <strong>{{ sheet }}</strong>{% if not sheet.live %} <span class="muted">(not published yet)</span>{% endif %}</p>
+                <p>{{ sheet.speaker|default:"" }} · {{ sheet.said_on_display }}</p>
+                <blockquote{% if sheet.quote_language == "ml" or sheet.quote_language == "en" %} lang="{{ sheet.quote_language }}"{% endif %}>{{ sheet.quote_original|linebreaksbr }}</blockquote>
+            {% endwith %}
+        {% elif object.has_stored_statement %}
+            <p class="muted">Stored in this action (no fact sheet).</p>
+            <p>
+                {{ object.contradicted_speaker|default:"Speaker not chosen" }}
+                {% if object.contradicted_speaker_title_en or object.contradicted_speaker_title_ml %}
+                    ({{ object.contradicted_speaker_title_en }}{% if object.contradicted_speaker_title_en and object.contradicted_speaker_title_ml %} / {% endif %}<span lang="ml">{{ object.contradicted_speaker_title_ml }}</span>)
+                {% endif %}
+                · {{ object.contradicted_said_on_display|default:"date not entered" }}
+            </p>
+            <blockquote{% if object.contradicted_quote_language == "ml" or object.contradicted_quote_language == "en" %} lang="{{ object.contradicted_quote_language }}"{% endif %}>{{ object.contradicted_quote_original|linebreaksbr }}</blockquote>
+            {% if object.contradicted_quote_translation %}
+                <p class="muted">Translation:</p>
+                {# The translation is into the other language, when the original's language is known. #}
+                <blockquote{% if object.contradicted_quote_language == "en" %} lang="ml"{% elif object.contradicted_quote_language == "ml" %} lang="en"{% endif %}>{{ object.contradicted_quote_translation|linebreaksbr }}</blockquote>
+            {% endif %}
+            <h3>Where the statement was made</h3>
+            {% include "entries/previews/citations.html" with citations=object.contradicted_citations.all %}
+        {% else %}
+            <p class="muted">Not chosen yet.</p>
+        {% endif %}
+    </section>
+
+    <section>
+        <h2>Topics</h2>
+        <ul>
+            {% for topic in object.topics.all %}
+                <li>{{ topic.name_en }}{% if topic.name_en and topic.name_ml %} / {% endif %}<span lang="ml">{{ topic.name_ml }}</span></li>
+            {% empty %}
+                <li class="muted">None</li>
+            {% endfor %}
+        </ul>
+    </section>
+
+    <section>
+        <h2>Corrections</h2>
+        {% for correction in object.corrections.all %}
+            <p><strong>{{ correction.get_kind_display }}, {{ correction.corrected_on|date:"j F Y" }}</strong></p>
+            <div class="pair">
+                <p>{{ correction.note_en }}</p>
+                <p lang="ml">{{ correction.note_ml }}</p>
+            </div>
+        {% empty %}
+            <p class="muted">None</p>
+        {% endfor %}
+    </section>
+</body>
+</html>

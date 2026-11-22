@@ -1,0 +1,40 @@
+{% comment %}
+    A list of citations in the admin's preview (see fact_sheet.html).
+
+    `citations` is the list to show. For each: the source, where in it to
+    look, the excerpt, and links to every saved copy. A source's `notes` are
+    internal and are never shown.
+{% endcomment %}
+<ol>
+    {% for citation in citations %}
+        <li>
+            {% with source=citation.source %}
+                <strong{% if source.language == "ml" or source.language == "en" %} lang="{{ source.language }}"{% endif %}>{{ source.title }}</strong>
+                <span class="muted">
+                    ({{ source.get_kind_display }}{% if source.publisher %}, {{ source.publisher }}{% endif %}{% if source.published_on %}, {{ source.published_display }}{% endif %})
+                </span>
+                {% if source.original_url %}<br><a href="{{ source.original_url }}">Original address</a>{% endif %}
+                {% if citation.locator_display %}<br>Where to look: {{ citation.locator_display }}{% endif %}
+                {% if citation.excerpt_original %}
+                    <blockquote{% if source.language == "ml" or source.language == "en" %} lang="{{ source.language }}"{% endif %}>{{ citation.excerpt_original|linebreaksbr }}</blockquote>
+                {% endif %}
+                {% if citation.excerpt_translation %}
+                    <p class="muted">Translation:</p>
+                    <blockquote>{{ citation.excerpt_translation|linebreaksbr }}</blockquote>
+                {% endif %}
+                {% for capture in source.captures.all %}
+                    {% if forloop.first %}<br>Saved copies:<ul>{% endif %}
+                    <li>
+                        {{ capture.get_method_display }}, {{ capture.captured_at|date:"j F Y" }}:
+                        {% if capture.file %}<a href="{{ capture.file.url }}">stored file</a> (SHA-256 <code>{{ capture.sha256 }}</code>){% endif %}
+                        {% if capture.url %}<a href="{{ capture.url }}">{{ capture.url }}</a>{% endif %}
+                        {% if capture.status != "ok" %}({{ capture.get_status_display }}){% endif %}
+                    </li>
+                    {% if forloop.last %}</ul>{% endif %}
+                {% endfor %}
+            {% endwith %}
+        </li>
+    {% empty %}
+        <li class="muted">None yet</li>
+    {% endfor %}
+</ol>

@@ -25,6 +25,7 @@ from wagtail.models import Orderable
 from wagtail.search import index
 
 from entries.choices import DatePrecision, Language, format_partial_date
+from entries.models.covers import Cover, cover_panel
 
 # The only host a Wayback Machine link may be on. archive.today links are not
 # checked, because that site is reached under many changing addresses.
@@ -45,12 +46,16 @@ def sha256_of(file):
     return digest.hexdigest()
 
 
-class Source(index.Indexed, ClusterableModel):
+class Source(Cover, index.Indexed, ClusterableModel):
     """
     One piece of evidence that entries can cite.
 
     ClusterableModel lets the saved copies be edited inside this model's own
     form and saved together with it. Sources keep no version history.
+
+    A source may have a cover, such as a thumbnail of the article or video
+    (see entries.models.covers.Cover). A source that a citation uses cannot
+    be deleted: the citation's link to it is protected.
     """
 
     class Kind(models.TextChoices):
@@ -116,6 +121,8 @@ class Source(index.Indexed, ClusterableModel):
         # The saved copies, edited right here in the source's form. The
         # fields of each copy are listed in Capture.panels.
         InlinePanel("captures", heading="Saved copies", label="Saved copy"),
+        # The optional cover comes last, in a folded section.
+        cover_panel(),
     ]
 
     # What the admin's search box looks at. SearchField matches whole words,

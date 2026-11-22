@@ -11,6 +11,8 @@ from django.db.models import Q
 from wagtail.admin.panels import FieldPanel
 from wagtail.search import index
 
+from .covers import Cover, cover_panel
+
 
 class BilingualName(models.Model):
     """
@@ -52,13 +54,17 @@ class BilingualName(models.Model):
         return self.name_en or self.name_ml
 
 
-class Speaker(BilingualName, index.Indexed, models.Model):
+class Speaker(BilingualName, Cover, index.Indexed, models.Model):
     """
     Someone or something that makes statements or takes actions.
 
     A speaker is either a person (for example a minister) or a body (for
     example a department). The speaker's title is not stored here: it is
     stored with each statement, because titles change over time.
+
+    A speaker may have a cover, such as a photo of the person or a body's
+    emblem (see covers.Cover). A speaker that a fact sheet uses cannot be
+    deleted: the fact sheet's link to it is protected.
     """
 
     class Kind(models.TextChoices):
@@ -75,10 +81,12 @@ class Speaker(BilingualName, index.Indexed, models.Model):
     )
 
     # The fields shown on the add/edit form in the Wagtail admin, in order.
+    # The optional cover comes last, in a folded section.
     panels = [
         FieldPanel("kind"),
         FieldPanel("name_en"),
         FieldPanel("name_ml"),
+        cover_panel(),
     ]
 
     # What the admin's search box looks at. SearchField matches whole words,
@@ -96,13 +104,20 @@ class Speaker(BilingualName, index.Indexed, models.Model):
         verbose_name_plural = "speakers"
 
 
-class Topic(BilingualName, index.Indexed, models.Model):
-    """A subject area, such as finance or health, that entries are tagged with."""
+class Topic(BilingualName, Cover, index.Indexed, models.Model):
+    """
+    A subject area, such as finance or health, that entries are tagged with.
+
+    A topic may have a cover, such as an illustration (see covers.Cover).
+    A topic that any entry uses cannot be deleted (see entries/protection.py).
+    """
 
     # The fields shown on the add/edit form in the Wagtail admin, in order.
+    # The optional cover comes last, in a folded section.
     panels = [
         FieldPanel("name_en"),
         FieldPanel("name_ml"),
+        cover_panel(),
     ]
 
     # What the admin's search box looks at (see Speaker.search_fields).
