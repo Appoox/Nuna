@@ -33,6 +33,13 @@ dependencies = [
     # Analytics: the IANA time zone database as a package, whose zone.tab
     # maps a browser's time zone to a country, so no IP address is read.
     "tzdata>=2025.2",
+    # Production (added 1 December 2026): the server that runs Django behind
+    # Caddy, in place of Django's development server.
+    "gunicorn>=27,<28",
+    # Production: Django serves its own static files (CSS, JavaScript,
+    # fonts), compressed and with long cache times, instead of Caddy doing it
+    # (decided 1 December 2026).
+    "whitenoise>=6.12,<7",
 ]
 
 [tool.uv]

@@ -1,8 +1,10 @@
-# Development image for the fact tracker.
+# The image for the fact tracker, in development and in production.
 #
 # Python 3.13 with the project's dependencies installed by uv, exactly as
 # pinned in uv.lock. In development the code is not taken from this image:
 # compose.yaml mounts the repository over /app, so edits show up at once.
+# In production (compose.prod.yaml) the code is the copy made below, and the
+# command at the end is replaced by docker/start-web.sh (gunicorn).
 
 FROM python:3.13-slim
 
@@ -40,5 +42,6 @@ COPY . .
 EXPOSE 8000
 
 # Django's development server, listening on every interface so that it can
-# be reached from outside the container.
+# be reached from outside the container. Development only: production runs
+# gunicorn instead (compose.prod.yaml).
 CMD ["python", "manage.py", "runserver", "0.0.0.0:8000"]

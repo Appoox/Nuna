@@ -66,6 +66,20 @@ ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS")
 # Empty in development; needed once the site sits behind a proxy.
 CSRF_TRUSTED_ORIGINS = env_list("DJANGO_CSRF_TRUSTED_ORIGINS")
 
+# Behind Caddy (production, compose.prod.yaml), which answers visitors over
+# HTTPS and passes requests on to Django over plain HTTP. Caddy says which it
+# was in X-Forwarded-Proto; trusting that header is safe only because Django
+# cannot be reached except through Caddy (no published port). Off in
+# development, where nothing sits in front.
+if env_bool("DJANGO_BEHIND_PROXY", default=False):
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+
+# Cookies (the admin's login and its CSRF token) sent only over HTTPS. On in
+# production; off in development, which runs over plain HTTP, where a secure
+# cookie would never be sent back and the admin login would not work.
+SESSION_COOKIE_SECURE = env_bool("DJANGO_SECURE_COOKIES", default=False)
+CSRF_COOKIE_SECURE = SESSION_COOKIE_SECURE
+
 INSTALLED_APPS = [
     # This project's own apps.
     "entries",
@@ -107,6 +121,11 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    # Static files (CSS, JavaScript, fonts), answered before the rest of
+    # Django is involved (decided 1 December 2026). In development Django's
+    # own server serves them first, so this matters in production. Requests
+    # it answers are not counted by analytics, which comes after it.
+    "whitenoise.middleware.WhiteNoiseMiddleware",
     # Analytics: records each page view, and each request's status and
     # response time. Early, so the time it measures covers everything Django
     # does for the request. It reads the logged-in user on the way OUT,
@@ -212,11 +231,20 @@ STORAGES = {
     "default": {
         "BACKEND": "django.core.files.storage.FileSystemStorage",
     },
-    # Static files: Django's standard storage.
+    # Static files: Django's standard storage, in development and tests.
     "staticfiles": {
         "BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage",
     },
 }
+
+# In production (compose.prod.yaml sets DJANGO_STATIC_MANIFEST), static files
+# are collected with a hash of their content in their names and compressed,
+# so WhiteNoise can let browsers keep them for a year: a changed file gets a
+# new name. Not in development or tests, where the files are not collected
+# first and that storage would refuse every {% static %}.
+if env_bool("DJANGO_STATIC_MANIFEST", default=False):
+    STORAGES["staticfiles"] = {"BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage"}
+
 
 # Stored files are the complete files kept as saved copies of a source (see
 # evidence.models.Capture). They are public.
@@ -270,6 +298,14 @@ WAGTAIL_SITE_NAME = env("WAGTAIL_SITE_NAME", "Nunayugam")
 
 # Full address of the site, used for links in emails Wagtail sends to editors.
 WAGTAILADMIN_BASE_URL = env("WAGTAILADMIN_BASE_URL", "http://localhost:8000")
+
+# The site sends no email for now (decided 1 December 2026): there is one
+# editor, and a password is reset on the server instead
+# (`manage.py changepassword`, docs/production.md). So the admin's
+# "Forgotten password?" link is switched off, and anything that would send
+# an email is quietly discarded rather than failing.
+WAGTAIL_PASSWORD_RESET_ENABLED = False
+EMAIL_BACKEND = "django.core.mail.backends.dummy.EmailBackend"
 
 # Wagtail saves the draft of a fact sheet by itself while it is being edited
 # (autosave); it never publishes. It stays on by the owner's decision, so

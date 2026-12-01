@@ -13,8 +13,9 @@ can each have a cover image and video. The site measures its own readers
 (no cookie, no IP address) and shows the figures in the admin under
 Analytics, for superusers. A background worker runs the nightly analytics
 job and saves each source's page to the Wayback Machine; its work is shown
-under Background jobs, for superusers. The public API and the production
-setup arrive in later changes.
+under Background jobs, for superusers. The production setup is in
+`compose.prod.yaml`, explained in [docs/production.md](docs/production.md).
+The public API arrives in a later change.
 
 ## Requirements
 
@@ -65,9 +66,11 @@ Code edits reload the development server automatically. Rebuild the image
 | `jobs/` | The background worker's "Background jobs" screen in the admin, and the shared cache it reads |
 | `manage.py` | Django's command-line tool |
 | `pyproject.toml`, `uv.lock` | Dependencies and their exact pinned versions |
-| `Dockerfile`, `compose.yaml` | The development environment |
+| `Dockerfile`, `compose.yaml` | The development environment (the Dockerfile also builds the production image) |
+| `compose.prod.yaml`, `docker/`, `.env.production.example` | The production setup: gunicorn, Caddy, the worker and nightly backups; see `docs/production.md` |
 | `.env.example` | Every setting the project reads, with development values |
 | `docs/spec.md` | The agreed specification: data model, rules and open questions |
+| `docs/production.md` | Running the site on the server: first start, updates, backups, restoring |
 | `CLAUDE.md` | Working rules and build plan for Claude Code |
 
 ## Changing dependencies

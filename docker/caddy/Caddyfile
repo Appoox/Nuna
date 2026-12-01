@@ -1,0 +1,46 @@
+# Caddy, the web server in front of the site in production
+# (compose.prod.yaml; docs/production.md). It:
+#
+#   - answers on ports 80 and 443 for the site's address (SITE_DOMAIN in
+#     .env, nunayugam.com) and gets and renews its HTTPS certificates from
+#     Let's Encrypt by itself;
+#   - sends plain HTTP on to HTTPS, and www.<address> to the address itself
+#     (decided 1 December 2026);
+#   - serves uploaded files (/media/) straight from their volume;
+#   - passes everything else to Django (gunicorn, the `web` service), which
+#     also serves the static files (WhiteNoise).
+#
+# No access log (decided 1 December 2026): Caddy writes none unless a `log`
+# line is added, and none is, so no visitor's IP address is recorded. Caddy's
+# own messages (certificates, errors) still go to the container's output.
+
+{$SITE_DOMAIN} {
+	# Compress pages and other text on the way out.
+	encode zstd gzip
+
+	# Uploaded files: saved copies of sources, images, covers.
+	handle_path /media/* {
+		root * /data/media
+
+		# A stored HTML page (an allowed type of saved copy) could run
+		# scripts as this site if a browser opened it here. So it is always
+		# downloaded, never shown, and a browser that opens it anyway runs
+		# nothing in it (decided 1 December 2026). The path match ignores
+		# letter case.
+		@pages path *.html *.htm *.mhtml *.mht
+		header @pages Content-Disposition attachment
+		header @pages Content-Security-Policy "default-src 'none'; sandbox"
+
+		# Never guess a file's type from its content.
+		header X-Content-Type-Options nosniff
+		file_server
+	}
+
+	# Everything else goes to Django.
+	reverse_proxy web:8000
+}
+
+# www.<address> sends visitors to the same path on the address itself.
+www.{$SITE_DOMAIN} {
+	redir https://{$SITE_DOMAIN}{uri} permanent
+}

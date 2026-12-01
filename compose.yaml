@@ -2,7 +2,9 @@
 # development server and the background worker.
 #
 # There is deliberately no web server or proxy (no Caddy) here: this file is
-# for working on your own machine only. Production gets its own setup later.
+# for working on your own machine only. Never run it on the server, where it
+# would put Django's development server on port 8000. Production has its own
+# file, compose.prod.yaml (docs/production.md).
 #
 # Values written as ${NAME} are read from the .env file beside this file.
 # Copy .env.example to .env before the first run.

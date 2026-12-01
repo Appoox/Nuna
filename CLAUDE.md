@@ -24,8 +24,11 @@ undecided, and what must be asked before each remaining step.
   owner's request of 29 November 2026.
 - The automatic Wayback capture of sources, and the admin's "Background
   jobs" screen (the `jobs` app), came in patch 0009 (decided 29 November to
-  1 December 2026). The rest of the plan (API, production) follows. There
-  is no sample-data step (decided 1 December 2026).
+  1 December 2026). There is no sample-data step (decided 1 December 2026).
+- The production setup came in patch 0010, before the API, on the owner's
+  request of 1 December 2026: the site is to run at https://nunayugam.com on
+  the owner's Hetzner server (`compose.prod.yaml`, `docs/production.md`).
+  The API is the one step left.
 
 ## Working rules (the owner's standing decisions)
 
@@ -114,6 +117,12 @@ docker compose run --rm web python manage.py analytics_nightly   # analytics' ni
 docker compose run --rm web python manage.py wayback_capture_missing   # Wayback copies for older sources
 ```
 
+Production has its own Compose file and instructions: `compose.prod.yaml`
+and `docs/production.md`. Never run `compose.yaml` on the server. To try the
+production setup in a cloud session, build it with the same kind of
+override (`web` and `worker` on the session's base image) and set
+`SITE_DOMAIN=localhost`: Caddy then uses its own test certificates.
+
 The Wayback job needs the Internet Archive's keys in `.env`
 (`WAYBACK_ACCESS_KEY`, `WAYBACK_SECRET_KEY`). Never put real keys in the
 chat, in `.env.example` or in a patch. Tests never call the Archive.
@@ -188,6 +197,10 @@ the two `-f` options again whenever the image has to be rebuilt.
   "worker" cache, a database table (`CACHES` in `config/settings.py`), so
   the admin can show it.
 - Django REST Framework for the read-only API.
+- Production (patch 0010): Caddy in front with automatic HTTPS, Django
+  under gunicorn, static files through WhiteNoise, nightly backups to the
+  owner's Google Drive with rclone. Its switches are set in
+  `compose.prod.yaml`, never in `.env`.
 - Tests use Django's own test runner.
 - Uploaded files stay on the server's disk for now.
 - `evidence` imports from `entries` (its citations will point at fact sheets
@@ -284,13 +297,16 @@ Delivered so far:
 - `0008` analytics (Simple Law's, first level only) and the Django-Q2 worker
 - `0009` the Wayback capture job, the "Background jobs" screen (`jobs` app),
   and the project renamed `nunayugam` in `pyproject.toml`
+- `0010` production setup (step 11, built before step 10 on the owner's
+  request): `compose.prod.yaml`, Caddy, gunicorn, WhiteNoise, backups,
+  `docs/production.md`
 
-Remaining, in this order. Each is one patch. Ask the questions listed for the
-step in `docs/spec.md` before building it.
+Remaining. One patch. Ask the questions listed for the step in
+`docs/spec.md` before building it.
 
 10. The public API and bulk downloads (`api` app); then the site's download
     links ("Download the data", "Download this list") can be added
-11. Production setup, with separate instructions for development and production
 
 (The front end took number 7 and analytics number 8, so the later steps
-moved up by two; sample data was dropped on 1 December 2026.)
+moved up by two; sample data was dropped on 1 December 2026; production
+came before the API.)

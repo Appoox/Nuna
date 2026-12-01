@@ -6,6 +6,7 @@ owner up to 1 December 2026. Anything not written here is **not decided**: ask.
 Contents: [Scope](#1-scope) · [Data model](#2-data-model) · [Choices](#3-choices) ·
 [Rules](#4-rules) · [The public site](#4a-the-public-site) ·
 [Analytics](#4b-analytics) · [The Wayback job and background jobs](#4c-the-wayback-job-and-background-jobs) ·
+[Production](#4d-production) ·
 [Left out on purpose](#5-left-out-on-purpose) ·
 [Parked and undecided](#6-parked-and-undecided) ·
 [Ask before each step](#7-ask-before-each-step) ·
@@ -723,6 +724,39 @@ and 34–41), and built in patch 0009.
     (Django's database cache, the "worker" cache, table
     `jobs_worker_cache`), so the web process can read it.
 
+## 4d. Production
+
+Decided on 1 December 2026 (the owner's answers 21–27, 38 and 42–52) and
+built in patch 0010, before the API, on the owner's request. How to run it
+is in `docs/production.md`.
+
+1. **Server.** The owner's Hetzner Cloud server, with Docker Compose. It
+   needed a public IPv4 address (bought): GitHub and the Wayback Machine
+   have no IPv6 address, and visitors without IPv6 must reach the site.
+2. **Address.** `nunayugam.com`, bought from Cloudflare, its A and AAAA
+   records "DNS only". `www.nunayugam.com` redirects to it.
+3. **Setup.** `compose.prod.yaml`: Caddy (HTTPS from Let's Encrypt, on its
+   own), Django under gunicorn, the worker, PostgreSQL and the backups. Only
+   Caddy is reachable from outside. The code is cloned from GitHub on the
+   server; one command updates it: `git pull` and
+   `docker compose -f compose.prod.yaml up -d --build`. Migrations run when
+   the web container starts.
+4. **Static files** are served by Django through WhiteNoise, hashed and
+   compressed; uploaded files by Caddy. A stored HTML file is always
+   downloaded, and a browser told to run nothing in it.
+5. **No access log** in Caddy or gunicorn: no visitor's IP address is
+   recorded anywhere (section 4b).
+6. **Backups** every night at 02:30 India time to the owner's personal
+   Google Drive, with rclone: a dump of the database (30 days kept) and the
+   uploaded files (copied, never deleted there).
+7. **No email.** The admin's "Forgotten password?" is switched off; a
+   password is reset on the server (`manage.py changepassword`).
+8. **No firewall** for now (answer 51: skipped). Only ports 80, 443 and SSH
+   are open, as long as the development setup is never run on the server.
+9. **Instructions** for production are in `docs/production.md`; the README
+   stays for development. `.env.production.example` is the production
+   `.env`'s template, without secrets.
+
 ## 5. Left out on purpose
 
 Do not add these without asking:
@@ -747,8 +781,8 @@ Do not add these without asking:
 - **The site's name** was decided on 29 November 2026: നുണയുഗം (Nunayugam).
 - **Hosting** was decided on 1 December 2026: the owner's Hetzner VPS,
   running Docker Compose, with Caddy for HTTPS. The domain is to be bought
-  from Cloudflare (nunayugam.com is the top contender), with its records set
-  to "DNS only", not proxied. Backups go to the owner's personal Google
+  from Cloudflare (nunayugam.com, bought; A and AAAA records), with its
+  records set to "DNS only", not proxied. Built in patch 10 (section 4d). Backups go to the owner's personal Google
   Drive; how is asked at the production step. Stored files stay on the
   server's disk. Cloudflare R2 is not used.
 - **The share image** of the mock-up's "Link preview" board, and "Download
@@ -806,18 +840,9 @@ before building)
 - Slugs stay not unique (decided 1 December 2026): the addresses hold the ID.
 
 **11. Production** (number 12 before sample data was dropped)
-- Decided on 1 December 2026: the owner's Hetzner VPS with Docker Compose;
-  Caddy for HTTPS; the domain from Cloudflare with "DNS only" records
-  (nunayugam.com is the top contender); stored files on the server's disk;
-  stored HTML files served as downloads, with the browser told not to run
-  scripts in them; backups to the owner's personal Google Drive.
-- Still to ask: how the backups reach Google Drive (which tool, how often,
-  how long they are kept, and the Google login on the server).
-- The worker must run in production too, or the analytics' nightly job and
-  the Wayback job never run. The Wayback keys go in the server's `.env`.
-- Uploads may be up to 500 MB. The web server must allow that. With
-  Cloudflare's records "DNS only", its 100 MB limit does not apply.
-- Split the instructions: one file for development, one for production.
+- Answered on 1 December 2026 and built in patch 10, before the API. The
+  decisions are in section 4d.
+- Still open: HSTS (asked with patch 10), and a firewall (skipped for now).
 
 ## 8. Provisional choices
 
@@ -1064,7 +1089,58 @@ same way:
 - **The project's name** in `pyproject.toml` became `nunayugam`; `uv.lock`
   was written again with the uv in the image (0.13.8).
 
+Made while building patch 10 (production), in the same way:
+
+- **New dependencies**: gunicorn 27 and WhiteNoise 6.12, each pinned to its
+  major version.
+- **gunicorn**: 3 processes (`GUNICORN_WORKERS`), 4 threads each, so a long
+  upload does not get a process restarted; 2 minutes before a silent process
+  is restarted; its control socket off.
+- **Settings switches** (`DJANGO_BEHIND_PROXY`, `DJANGO_SECURE_COOKIES`,
+  `DJANGO_STATIC_MANIFEST`) are set in `compose.prod.yaml`, not in `.env`,
+  so a development `.env` cannot turn them off. The site's address is one
+  value in `.env`, `SITE_DOMAIN`, from which the allowed host, the trusted
+  origin for forms and the admin's own address are made.
+- **HTTPS redirect** is Caddy's (308 from http, 301 from www); Django's own
+  `SECURE_SSL_REDIRECT` stays off. **HSTS** is not set: asked.
+- **Uploaded files** all get `X-Content-Type-Options: nosniff`. Only HTML
+  and MHTML files (any letter case) are forced to download and sandboxed;
+  images, PDFs and videos open as usual.
+- **Compression** of pages by Caddy (zstd or gzip); HTTP/3 is on.
+- **Logs** of every container: five files of 10 MB each.
+- **The Compose project** is named `nunayugam`, so production's containers
+  and volumes never mix with the development setup's (`nuna`).
+- **The backup container** is PostgreSQL 18's image with Debian's rclone
+  (1.60.1), and waits for 02:30 itself: no cron entry on the server. Dumps
+  are named `nunayugam-<date>_<time>.dump` (pg_dump's custom format), in
+  `nunayugam-backups/database/`; files go to `nunayugam-backups/media/`.
+  The Google Drive scope suggested is `drive.file`, so rclone sees only
+  what it creates. `.env` is not backed up: it holds the secrets.
+- **The secrets** (Django's key, the database password) are made on the
+  server with `openssl rand`, by the commands in `docs/production.md`.
+- **Email**: Django's "dummy" backend, so anything that would send an email
+  is dropped in development too, rather than printed.
+- **Settings › Sites** in the admin is set by hand to `nunayugam.com`,
+  port 443, after the first start (for the admin's "View live" links).
+
 ## 9. Useful facts
+
+Checked on 1 December 2026, while preparing production:
+
+- The owner's Hetzner server was created without a public IPv4 address
+  (its `100.66.x.x` address is internal, RFC 6598). GitHub (github.com and
+  ghcr.io) and web.archive.org have no IPv6 address; Docker Hub, PyPI,
+  Debian, Let's Encrypt, Google's APIs and Cloudflare's API do. A Hetzner
+  Cloud primary IPv4 costs €0.50 a month before VAT.
+- gunicorn 27 makes a control socket in the home folder unless told not to
+  (`--no-control-socket`).
+- Caddy's `path` matcher ignores letter case: `*.html` matches `Page.HTML`.
+- `docker compose run -v <volume>:<path>` cannot replace a service's
+  read-only mount at the same path; mount it at another path instead.
+- Docker Hub refuses anonymous downloads after a limit ("429 Too Many
+  Requests"); `mirror.gcr.io/library/<image>` is Google's copy, which this
+  cloud session used once.
+- Django's test runner replaces EMAIL_BACKEND while tests run.
 
 Checked on 15 November 2026. Check again before relying on them.
 

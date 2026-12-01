@@ -1,0 +1,154 @@
+# Production setup (decided 1 December 2026; docs/production.md has the
+# steps). On the server, from the cloned repository:
+#
+#   docker compose -f compose.prod.yaml up -d --build
+#
+# starts or updates everything; the update command in docs/production.md
+# runs `git pull` first. Five services:
+#
+#   db      PostgreSQL 18, reachable only by the other services
+#   web     Django under gunicorn (docker/start-web.sh), reachable only by
+#           Caddy; collects static files and applies migrations as it starts
+#   worker  the background worker (Django-Q2): analytics' nightly job and
+#           the Wayback captures
+#   caddy   the web server on ports 80 and 443, with automatic HTTPS
+#           (docker/caddy/Caddyfile)
+#   backup  every night at 02:30 India time, the database and the uploaded
+#           files to Google Drive (docker/backup/)
+#
+# Values written as ${NAME} come from the .env file beside this file. The
+# production values it needs are listed in docs/production.md.
+#
+# The project's own name, `nunayugam`, keeps its containers and volumes apart
+# from the development setup's (compose.yaml), even on the same machine.
+name: nunayugam
+
+# Every service's output is kept in files of at most 10 MB, five of them, so
+# the logs never fill the disk.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+# What web and worker share: the same image, the same settings.
+x-django: &django
+  build: .
+  env_file: .env
+  environment:
+    # The database, by its service name.
+    POSTGRES_HOST: db
+    # Uploaded files live on the media volume.
+    DJANGO_MEDIA_ROOT: /data/media
+    # Production's switches (config/settings.py). They are set here, not in
+    # .env, so a copied development .env cannot turn them off.
+    DJANGO_DEBUG: "false"
+    DJANGO_BEHIND_PROXY: "true"
+    DJANGO_SECURE_COOKIES: "true"
+    DJANGO_STATIC_MANIFEST: "true"
+    # The site's address, from SITE_DOMAIN in .env.
+    DJANGO_ALLOWED_HOSTS: ${SITE_DOMAIN:?Set SITE_DOMAIN in .env}
+    DJANGO_CSRF_TRUSTED_ORIGINS: https://${SITE_DOMAIN}
+    WAGTAILADMIN_BASE_URL: https://${SITE_DOMAIN}
+  volumes:
+    - media-data:/data/media
+  restart: unless-stopped
+  logging: *logging
+
+services:
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in .env}
+      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      # From PostgreSQL 18 the volume goes at /var/lib/postgresql (see
+      # compose.yaml).
+      - db-data:/var/lib/postgresql
+    # No `ports`: only the other services reach the database.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+    logging: *logging
+
+  web:
+    <<: *django
+    command: ["sh", "docker/start-web.sh"]
+    # No `ports`: Caddy reaches it inside Docker's network. That is what
+    # makes trusting Caddy's X-Forwarded-Proto header safe.
+    depends_on:
+      db:
+        condition: service_healthy
+    # Healthy once gunicorn listens, which is after the migrations
+    # (docker/start-web.sh): the worker and Caddy wait for that.
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 8000), 2)"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+      start_period: 10s
+
+  worker:
+    <<: *django
+    command: ["python", "manage.py", "qcluster"]
+    depends_on:
+      web:
+        condition: service_healthy
+
+  caddy:
+    image: caddy:2.11-alpine
+    environment:
+      SITE_DOMAIN: ${SITE_DOMAIN:?Set SITE_DOMAIN in .env}
+    ports:
+      - "80:80"
+      - "443:443"
+      # HTTP/3 runs over UDP.
+      - "443:443/udp"
+    volumes:
+      - ./docker/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      # Uploaded files, read-only: Caddy only serves them.
+      - media-data:/data/media:ro
+      # Caddy's certificates and its account with Let's Encrypt. Keeping
+      # them avoids asking for new certificates at every restart.
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      web:
+        condition: service_healthy
+    restart: unless-stopped
+    logging: *logging
+
+  backup:
+    build: docker/backup
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      # Where the backups go: rclone's name for the Google Drive connection,
+      # a colon, and a folder. Set up once with `rclone config`
+      # (docs/production.md).
+      BACKUP_REMOTE: ${BACKUP_REMOTE:-gdrive:nunayugam-backups}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-30}
+      BACKUP_AT: "02:30"
+      TZ: Asia/Kolkata
+      # rclone's configuration file, on its own volume.
+      RCLONE_CONFIG: /config/rclone/rclone.conf
+    volumes:
+      - media-data:/data/media:ro
+      - rclone-config:/config/rclone
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+    logging: *logging
+
+volumes:
+  db-data:
+  media-data:
+  caddy-data:
+  caddy-config:
+  rclone-config:
