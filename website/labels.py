@@ -153,6 +153,8 @@ LABELS = {
     "watch_the_original": ("Watch the original", None),
     "original": ("Original", None),
     "saved_copy_wayback": ("Saved copy (Internet Archive)", None),
+    # The Wayback Machine's full-page screenshot of the page (added 1 December 2026).
+    "saved_screenshot_wayback": ("Screenshot (Internet Archive)", None),
     "saved_copy_archive_today": ("Saved copy (archive.today)", None),
     "saved_video_file": ("Saved video file · {type}, {size}", None),
     "saved_scan": ("Saved scan of the page · {type}, {size}", None),

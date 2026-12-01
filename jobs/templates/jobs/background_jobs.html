@@ -1,0 +1,148 @@
+{% extends "wagtailadmin/base.html" %}
+{% load wagtailadmin_tags %}
+{% comment %}
+    "Background jobs" (docs/spec.md, section 4c), at /admin/background-jobs/,
+    for superusers. Four sections, top to bottom: whether the worker is
+    running; its schedules, each with "Run now"; the tasks waiting; and the
+    last finished tasks, a failed one with its error and "Try again".
+    Everything comes from jobs/status.py. Times are in the site's time zone.
+
+    The buttons are small POST forms with Django's CSRF token; each comes
+    back here with a message.
+{% endcomment %}
+
+{% block titletag %}Background jobs{% endblock %}
+
+{% block content %}
+  {% include "wagtailadmin/shared/header.html" with title="Background jobs" icon="cogs" only %}
+
+  <div class="nice-padding">
+
+    {# ── Is the worker running? ──────────────────────────────────────── #}
+    <section aria-labelledby="worker-heading">
+      <h2 id="worker-heading" class="w-h2">The worker</h2>
+      {% if workers %}
+        {% for worker in workers %}
+          <p data-worker-status="running">
+            <strong>Running</strong>: {{ worker.processes }} process{{ worker.processes|pluralize:"es" }},
+            {{ worker.status|lower }}, on {{ worker.host }}, since {{ worker.since|date:"d M Y, H:i" }}.
+            {% if worker.restarts %}Processes restarted {{ worker.restarts }} time{{ worker.restarts|pluralize }} since then.{% endif %}
+            <span class="w-text-grey-400">({{ worker.name }}, last heard from {{ worker.seen|date:"H:i:s" }})</span>
+          </p>
+        {% endfor %}
+      {% else %}
+        <p class="help-block help-warning" data-worker-status="stopped">
+          <strong>Not running.</strong> The worker has not been heard from in the last three seconds, so no
+          scheduled or queued job runs. In development it is the <code>worker</code> service:
+          <code>docker compose up</code> starts it.
+        </p>
+      {% endif %}
+    </section>
+
+    {# ── Schedules ───────────────────────────────────────────────────── #}
+    <section aria-labelledby="schedules-heading">
+      <h2 id="schedules-heading" class="w-h2">Schedules</h2>
+      <table class="listing">
+        <thead>
+          <tr><th scope="col">Name</th><th scope="col">How often</th><th scope="col">Next run</th><th scope="col">Last run</th><th scope="col"><span class="w-sr-only">Action</span></th></tr>
+        </thead>
+        <tbody>
+          {% for schedule in schedules %}
+            <tr>
+              <td><strong>{{ schedule.name }}</strong><br><code>{{ schedule.func }}</code></td>
+              <td>{{ schedule.how_often }}</td>
+              <td>{{ schedule.next_run|date:"d M Y, H:i" }}</td>
+              <td>
+                {% if schedule.last %}
+                  {% if schedule.last.success %}Succeeded{% else %}<strong>Failed</strong>{% endif %}
+                  {{ schedule.last.stopped|date:"d M Y, H:i" }}
+                {% elif not schedule.records_successes %}
+                  <span class="w-text-grey-400">Successful runs are not recorded</span>
+                {% else %}
+                  <span class="w-text-grey-400">Not recorded yet</span>
+                {% endif %}
+              </td>
+              <td>
+                <form method="post" action="{% url 'jobs_run_schedule' schedule.pk %}">
+                  {% csrf_token %}
+                  <button type="submit" class="button button-small button-secondary">Run now</button>
+                </form>
+              </td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="5">No schedules.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </section>
+
+    {# ── Waiting ─────────────────────────────────────────────────────── #}
+    <section aria-labelledby="waiting-heading">
+      <h2 id="waiting-heading" class="w-h2">Waiting ({{ waiting_count }})</h2>
+      {% if waiting %}
+        <table class="listing">
+          <thead>
+            <tr><th scope="col">Task</th><th scope="col">Group</th><th scope="col">Queued</th><th scope="col">Taken by the worker</th></tr>
+          </thead>
+          <tbody>
+            {% for task in waiting %}
+              <tr>
+                <td>{{ task.name }}<br><code>{{ task.func }}</code></td>
+                <td>{{ task.group }}</td>
+                <td>{{ task.queued|date:"d M Y, H:i:s" }}</td>
+                <td>{% if task.taken %}{{ task.taken|date:"H:i:s" }}{% else %}Not yet{% endif %}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      {% else %}
+        <p>Nothing is waiting.</p>
+      {% endif %}
+    </section>
+
+    {# ── Finished ────────────────────────────────────────────────────── #}
+    <section aria-labelledby="finished-heading">
+      <h2 id="finished-heading" class="w-h2">Last {{ recent_limit }} finished tasks</h2>
+      <p class="help">
+        Every failure is kept. Of the successful tasks, the last 250 are kept, except the Wayback job's
+        runs, which are recorded only when they fail.
+      </p>
+      {% if tasks %}
+        <table class="listing">
+          <thead>
+            <tr><th scope="col">Task</th><th scope="col">Group</th><th scope="col">Finished</th><th scope="col">Took</th><th scope="col">Result</th><th scope="col"><span class="w-sr-only">Action</span></th></tr>
+          </thead>
+          <tbody>
+            {% for task in tasks %}
+              <tr{% if not task.success %} data-task-failed{% endif %}>
+                <td>{{ task.name }}<br><code>{{ task.func }}</code></td>
+                <td>{{ task.group|default:"" }}</td>
+                <td>{{ task.stopped|date:"d M Y, H:i:s" }}</td>
+                <td>{{ task.time_taken|floatformat:1 }}&nbsp;s</td>
+                <td>
+                  {% if task.success %}
+                    Succeeded{% if task.result %}: {{ task.result|stringformat:"s"|truncatechars:120 }}{% endif %}
+                  {% else %}
+                    <strong>Failed</strong>
+                    <details><summary>Error</summary><pre>{{ task.result|stringformat:"s"|truncatechars:3000 }}</pre></details>
+                  {% endif %}
+                </td>
+                <td>
+                  {% if not task.success %}
+                    <form method="post" action="{% url 'jobs_retry_task' task.id %}">
+                      {% csrf_token %}
+                      <button type="submit" class="button button-small button-secondary">Try again</button>
+                    </form>
+                  {% endif %}
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      {% else %}
+        <p>No finished tasks recorded yet.</p>
+      {% endif %}
+    </section>
+
+  </div>
+{% endblock %}

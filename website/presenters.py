@@ -198,6 +198,9 @@ class CitationView:
                 continue
             if capture.method == Capture.Method.WAYBACK and capture.url:
                 links.append(SavedLink("saved_copy_wayback", capture.url))
+            elif capture.method == Capture.Method.WAYBACK_SCREENSHOT and capture.url:
+                # The full-page screenshot the Wayback job adds beside the copy.
+                links.append(SavedLink("saved_screenshot_wayback", capture.url))
             elif capture.method == Capture.Method.ARCHIVE_TODAY and capture.url:
                 links.append(SavedLink("saved_copy_archive_today", capture.url))
             elif capture.method == Capture.Method.STORED_FILE and capture.file:

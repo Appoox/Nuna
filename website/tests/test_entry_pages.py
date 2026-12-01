@@ -98,6 +98,26 @@ class FactSheetPageTests(TemporaryMediaMixin, TestCase):
         self.assertContains(response, "badge--false")
         self.assertContains(response, "· തെറ്റ്")
 
+    def test_wayback_screenshot_and_pending_copies(self):
+        """
+        A Wayback screenshot is linked as one; a copy the Wayback job has not
+        finished yet is not linked at all.
+        """
+        sheet = make_sheet()
+        source = sheet.statement_citations.get().source
+        screenshot = "https://web.archive.org/screenshot/https://example.org/briefing"
+        Capture.objects.create(source=source, method=Capture.Method.WAYBACK_SCREENSHOT, url=screenshot)
+        Capture.objects.create(
+            source=source,
+            method=Capture.Method.WAYBACK,
+            status=Capture.Status.PENDING,
+            requested_url="https://example.org/briefing",
+        )
+        response = self.client.get("/C-1/mri-scanners/")
+        self.assertContains(response, "Screenshot (Internet Archive)")
+        self.assertContains(response, screenshot)
+        self.assertNotContains(response, "Saved copy (Internet Archive)")
+
     def test_stored_file_is_linked_with_its_type_and_size(self):
         """A saved file shows what it is and how big."""
         sheet = make_sheet()

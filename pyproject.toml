@@ -6,9 +6,10 @@
 #   - take newer patch releases:   run `uv lock --upgrade`
 
 [project]
-# Placeholder name: the site has no name yet. Renaming later only touches
-# this line and uv.lock (run `uv lock` after changing it).
-name = "fact-tracker"
+# The site's name, നുണയുഗം, in Latin letters (decided 1 December 2026; it
+# was the placeholder "fact-tracker" before). Renaming only touches this line
+# and uv.lock (run `uv lock` after changing it).
+name = "nunayugam"
 version = "0.1.0"
 description = "Backend for a tracker of false, misleading and unsupported government statements."
 # Python 3.13 only, to match .python-version and the Docker image.

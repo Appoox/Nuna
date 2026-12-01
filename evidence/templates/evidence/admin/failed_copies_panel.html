@@ -1,0 +1,15 @@
+{% load wagtailadmin_tags %}
+{% comment %}
+    The admin home page's panel of failed saved copies
+    (evidence/wagtail_hooks.py, FailedCopiesPanel). Shown only while at
+    least one copy has failed; the link opens the Sources list filtered to
+    sources with a failed copy.
+{% endcomment %}
+{% panel id="failed-copies" heading="Saved copies that failed" classname="w-panel--dashboard" %}
+  <p>
+    {{ count }} saved cop{{ count|pluralize:"y,ies" }} failed.
+    Open {{ count|pluralize:"its source,their sources" }} to see why, then try again with
+    “Save and make a new Wayback copy”, or remove the failed copy.
+  </p>
+  <p><a class="button button-small button-secondary" href="{{ url }}">Show the sources</a></p>
+{% endpanel %}

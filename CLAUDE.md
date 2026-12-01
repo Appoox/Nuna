@@ -21,8 +21,11 @@ undecided, and what must be asked before each remaining step.
 - The site's own analytics, taken from the Simple Law website at its first
   level only (no consent banner, no cookie, the IP address never read), and
   the Django-Q2 worker came in patch 0008 as the `analytics` app, on the
-  owner's request of 29 November 2026. The rest of the plan (Wayback job,
-  API, sample data, production) follows.
+  owner's request of 29 November 2026.
+- The automatic Wayback capture of sources, and the admin's "Background
+  jobs" screen (the `jobs` app), came in patch 0009 (decided 29 November to
+  1 December 2026). The rest of the plan (API, production) follows. There
+  is no sample-data step (decided 1 December 2026).
 
 ## Working rules (the owner's standing decisions)
 
@@ -108,10 +111,17 @@ docker compose run --rm web python manage.py makemigrations --check --dry-run
 docker compose up                                        # http://localhost:8000/admin/, and the worker
 docker compose logs -f worker                            # the background worker's output
 docker compose run --rm web python manage.py analytics_nightly   # analytics' nightly job, by hand
+docker compose run --rm web python manage.py wayback_capture_missing   # Wayback copies for older sources
 ```
 
+The Wayback job needs the Internet Archive's keys in `.env`
+(`WAYBACK_ACCESS_KEY`, `WAYBACK_SECRET_KEY`). Never put real keys in the
+chat, in `.env.example` or in a patch. Tests never call the Archive.
+
 Dependencies are managed with uv: edit `pyproject.toml`, run `uv lock`,
-rebuild the image, and include both files in the patch.
+rebuild the image, and include both files in the patch. Run `uv lock` with
+the uv in the image (`docker compose run --rm web uv lock`): an older uv
+writes an older lock format.
 
 ### Cloud session start-up
 
@@ -169,11 +179,14 @@ the two `-f` options again whenever the image has to be rebuilt.
 - uv with `pyproject.toml` and `uv.lock`.
 - One settings file, `config/settings.py`, driven by environment variables.
 - Apps beside `config`: `entries`, `evidence`, `website` (the public site,
-  added on 29 November 2026), `analytics` (added the same day) and `api`
-  (still to come).
+  added on 29 November 2026), `analytics` (added the same day), `jobs` (the
+  "Background jobs" screen, added on 1 December 2026) and `api` (still to
+  come).
 - Django-Q2 for the background worker, with its queue in PostgreSQL. It runs
   as the `worker` service in `compose.yaml` (set up in patch 0008); its
-  schedules are created by migrations.
+  schedules are created by migrations. Its live status is kept in the shared
+  "worker" cache, a database table (`CACHES` in `config/settings.py`), so
+  the admin can show it.
 - Django REST Framework for the read-only API.
 - Tests use Django's own test runner.
 - Uploaded files stay on the server's disk for now.
@@ -184,6 +197,7 @@ the two `-f` options again whenever the image has to be rebuilt.
   website registers it at start-up.
 - `analytics` imports from none of the other apps. The website's base
   template loads its tag (`{% analytics_script language=ui_lang %}`).
+- `jobs` imports from none of the other apps: it reads Django-Q2's records.
 - The public site is Django templates drawn on the server, one hand-written
   CSS file and a little plain JavaScript, with no build step and no npm. Its
   fonts are served from the site itself (decided 29 November 2026).
@@ -196,7 +210,8 @@ the two `-f` options again whenever the image has to be rebuilt.
   with `add_to_admin_menu = True`. Every model gets its own main-menu item.
   Menu order: Fact sheets 110, Actions 120, Sources 130, Speakers 140, Topics 150,
   Public IDs 160 (a Wagtail setting, moved from the Settings menu),
-  Analytics 170 (the dashboard, not a model).
+  Analytics 170 (the dashboard, not a model), Background jobs 180 (the
+  worker's screen, not a model). Wagtail pages stay under "Pages".
 - Bilingual text is a pair of fields, `<name>_en` and `<name>_ml`.
   `entries.models.lookups.BilingualName` shows the pattern for names.
 - Tests live in `<app>/tests/test_*.py`. Admin screens are tested through the
@@ -246,6 +261,12 @@ the two `-f` options again whenever the image has to be rebuilt.
   only. `analytics/README.md` says what was taken from Simple Law and what was
   left out; "Dnnn" numbers in its CSS, JavaScript and README files are Simple
   Law's decisions, not Nuna's.
+- The Wayback job (`evidence/wayback.py`): an automatic saved copy is marked
+  by a non-empty `requested_url`. The worker only ever updates such a copy
+  or adds a new one; on the source's form an automatic copy's own fields are
+  read-only (`evidence/panels.py`), so a form opened before the worker
+  finished cannot undo its work. Tests replace the Archive with a fake
+  (`evidence/tests/test_wayback.py`).
 
 ## Build plan
 
@@ -261,15 +282,15 @@ Delivered so far:
 - `0007` the public website (front end) from the mock-up, the site's name,
   and the chart on fact sheets
 - `0008` analytics (Simple Law's, first level only) and the Django-Q2 worker
+- `0009` the Wayback capture job, the "Background jobs" screen (`jobs` app),
+  and the project renamed `nunayugam` in `pyproject.toml`
 
 Remaining, in this order. Each is one patch. Ask the questions listed for the
 step in `docs/spec.md` before building it.
 
-9. The Wayback capture job (on the worker set up in 0008)
 10. The public API and bulk downloads (`api` app); then the site's download
     links ("Download the data", "Download this list") can be added
-11. Sample data
-12. Production setup, with separate instructions for development and production
+11. Production setup, with separate instructions for development and production
 
 (The front end took number 7 and analytics number 8, so the later steps
-moved up by two.)
+moved up by two; sample data was dropped on 1 December 2026.)

@@ -1,0 +1,8 @@
+{% comment %}
+    Where an automatic Wayback copy stands (evidence/panels.py,
+    CaptureStatusPanel): one sentence, from Capture.status_text(). A failed
+    copy's sentence is styled as a warning, so it stands out in the form. Not
+    as a form error: Wagtail counts those beside the form, and nothing on the
+    form itself is wrong.
+{% endcomment %}
+<p class="help{% if status == 'failed' %} help-block help-warning{% endif %}" data-capture-status="{{ status }}">{{ text }}</p>

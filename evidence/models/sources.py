@@ -8,6 +8,9 @@ can then back any number of entries.
 A saved copy ("capture") keeps the source reachable if the original goes
 away: a Wayback Machine link, an archive.today link, or the file itself
 stored on this server.
+
+Saving a source with an original URL asks the Wayback Machine for a copy,
+on the background worker (evidence/wayback.py, docs/spec.md rule 8).
 """
 
 import hashlib
@@ -16,16 +19,18 @@ from urllib.parse import urlsplit
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.db import models
+from django.db import models, transaction
 from django.utils import timezone
 from modelcluster.fields import ParentalKey
 from modelcluster.models import ClusterableModel
-from wagtail.admin.panels import FieldPanel, FieldRowPanel, InlinePanel
+from wagtail.admin.panels import FieldPanel, FieldRowPanel
 from wagtail.models import Orderable
 from wagtail.search import index
 
 from entries.choices import DatePrecision, Language, format_partial_date
 from entries.models.covers import Cover, cover_panel
+
+from ..panels import CaptureInlinePanel, CaptureStatusPanel
 
 # The only host a Wayback Machine link may be on. archive.today links are not
 # checked, because that site is reached under many changing addresses.
@@ -119,8 +124,10 @@ class Source(Cover, index.Indexed, ClusterableModel):
         FieldPanel("original_url"),
         FieldPanel("notes"),
         # The saved copies, edited right here in the source's form. The
-        # fields of each copy are listed in Capture.panels.
-        InlinePanel("captures", heading="Saved copies", label="Saved copy"),
+        # fields of each copy are listed in Capture.panels. The panel is
+        # Wagtail's InlinePanel, with the link, time and method of an
+        # automatic Wayback copy made read-only (evidence/panels.py).
+        CaptureInlinePanel("captures", heading="Saved copies", label="Saved copy"),
         # The optional cover comes last, in a folded section.
         cover_panel(),
     ]
@@ -156,6 +163,34 @@ class Source(Cover, index.Indexed, ClusterableModel):
         """A source is shown by its title."""
         return self.title
 
+    def save(self, *args, **kwargs):
+        """
+        Save, then ask for a Wayback copy if one is needed (docs/spec.md,
+        rule 8): when the source has an original URL and no Wayback copy
+        that is saved or pending, or when its original URL has just changed.
+
+        The decision waits until the save is committed, saved copies
+        included, so it sees what the editor's form saved; and the new
+        pending copy is added only then, so the form's own save cannot
+        remove it. Nothing is asked without the Internet Archive's keys
+        (evidence/wayback.py).
+        """
+        previous_url = None
+        if self.pk is not None:
+            previous_url = Source.objects.filter(pk=self.pk).values_list("original_url", flat=True).first()
+        super().save(*args, **kwargs)
+        url_changed = bool(self.original_url) and self.original_url != previous_url
+        source_id = self.pk
+
+        def queue():
+            """Run once the save is committed."""
+            # Imported here: wayback imports this module.
+            from ..wayback import queue_after_save
+
+            queue_after_save(source_id, url_changed)
+
+        transaction.on_commit(queue)
+
     def published_display(self):
         """The publication date as far as it is known, for example "March 2023"."""
         return format_partial_date(self.published_on, self.published_on_precision)
@@ -167,6 +202,16 @@ class Source(Cover, index.Indexed, ClusterableModel):
     def copy_count(self):
         """How many saved copies the source has."""
         return self.captures.count()
+
+    def has_wayback_copy(self):
+        """
+        True when the source has a Wayback copy of its page that is saved or
+        still pending, whether it was made automatically or added by hand.
+        A screenshot does not count, and neither does a failed copy.
+        """
+        return self.captures.filter(
+            method=Capture.Method.WAYBACK, status__in=[Capture.Status.OK, Capture.Status.PENDING]
+        ).exists()
 
     # Column heading in the admin list.
     copy_count.short_description = "saved copies"
@@ -195,8 +240,16 @@ class Capture(Orderable):
         """How the copy was made."""
 
         WAYBACK = "wayback", "Wayback Machine"
+        # A full-page screenshot the Wayback Machine took with an automatic
+        # capture (decided 1 December 2026). It is a link, like a Wayback copy.
+        WAYBACK_SCREENSHOT = "wayback_screenshot", "Wayback screenshot"
         ARCHIVE_TODAY = "archive_today", "archive.today"
         STORED_FILE = "stored_file", "Stored file"
+
+    # The methods whose copy is a link to the Wayback Machine.
+    WAYBACK_METHODS = (Method.WAYBACK, Method.WAYBACK_SCREENSHOT)
+    # The methods whose copy is a link rather than a file.
+    LINK_METHODS = (Method.WAYBACK, Method.WAYBACK_SCREENSHOT, Method.ARCHIVE_TODAY)
 
     class Status(models.TextChoices):
         """Where an automatic Wayback capture stands. A copy added by hand is always OK."""
@@ -215,7 +268,7 @@ class Capture(Orderable):
         max_length=2000,
         blank=True,
         help_text=(
-            "Wayback Machine and archive.today: the link to the archived copy. "
+            "Wayback Machine, Wayback screenshot and archive.today: the link to the archived copy. "
             "Stored file: optional, the address the file was downloaded from."
         ),
     )
@@ -246,10 +299,30 @@ class Capture(Orderable):
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.OK)
     job_id = models.CharField("job ID", max_length=100, blank=True)
     error = models.TextField(blank=True)
+    # The automatic capture's own record keeping (evidence/wayback.py),
+    # never on a form. A copy added by hand leaves them empty, and an empty
+    # `requested_url` is what marks a copy as added by hand.
+    requested_url = models.URLField(
+        "address captured",
+        max_length=2000,
+        blank=True,
+        editable=False,
+        help_text="The original URL that was asked for.",
+    )
+    # When the request was last sent, and when its result was last asked for.
+    requested_at = models.DateTimeField(null=True, blank=True, editable=False)
+    checked_at = models.DateTimeField(null=True, blank=True, editable=False)
+    # How many requests have been sent: the first and up to three retries.
+    attempts = models.PositiveSmallIntegerField(default=0, editable=False)
+    # A copy waiting to be retried is not sent before this time.
+    next_attempt_at = models.DateTimeField(null=True, blank=True, editable=False)
 
     # The fields of one saved copy on the source's form, in order. Status,
-    # job ID and error are not on the form: nothing sets them by hand.
+    # job ID and error are not form fields: nothing sets them by hand. An
+    # automatic copy shows them as one line of text (CaptureStatusPanel),
+    # and its method, link and time cannot be changed (evidence/panels.py).
     panels = [
+        CaptureStatusPanel(),
         FieldPanel("method"),
         FieldPanel("url"),
         FieldPanel("file"),
@@ -266,6 +339,32 @@ class Capture(Orderable):
         """A copy is shown by its method, for example "Wayback Machine"."""
         return self.get_method_display()
 
+    @property
+    def is_automatic(self):
+        """True for a copy the Wayback job made or is making; False for one added by hand."""
+        return bool(self.requested_url)
+
+    def status_text(self):
+        """
+        Where an automatic copy stands, in one sentence for the source's
+        form. Empty for a copy added by hand, which is always OK.
+        """
+        if not self.is_automatic:
+            return ""
+        when = timezone.localtime
+        if self.status == self.Status.OK:
+            return f"Saved automatically by the Wayback Machine (job {self.job_id})."
+        if self.status == self.Status.FAILED:
+            return f"Failed: {self.error}"
+        if self.job_id:
+            return f"Being saved by the Wayback Machine (job {self.job_id}). The result is checked every 30 seconds."
+        if self.attempts and self.next_attempt_at:
+            return (
+                f"Will be tried again at {when(self.next_attempt_at):%d %b %Y, %H:%M} "
+                f"(attempt {self.attempts + 1} of 4). Last time: {self.error}"
+            )
+        return "Waiting to be sent to the Wayback Machine."
+
     def has_new_upload(self):
         """
         True when the file was just uploaded and is not on disk yet.
@@ -279,15 +378,16 @@ class Capture(Orderable):
         """
         Check that the copy has what its method needs.
 
-        - Wayback Machine and archive.today: a link, and no file. A Wayback
-          link must be on web.archive.org.
+        - Wayback Machine, Wayback screenshot and archive.today: a link,
+          and no file. A Wayback link or screenshot must be on
+          web.archive.org.
         - Stored file: a file. A link is optional.
         """
         super().clean()
         # Collected by field name, so each message appears beside its field.
         errors = {}
 
-        if self.method in (self.Method.WAYBACK, self.Method.ARCHIVE_TODAY):
+        if self.method in self.LINK_METHODS:
             if self.file:
                 errors["file"] = (
                     f"A {self.get_method_display()} copy is a link. "
@@ -295,11 +395,11 @@ class Capture(Orderable):
                 )
             # An automatic Wayback capture that is still pending, or that
             # failed, has no link yet. Every other link copy needs one.
-            waiting_for_wayback = self.method == self.Method.WAYBACK and self.status != self.Status.OK
+            waiting_for_wayback = self.method in self.WAYBACK_METHODS and self.status != self.Status.OK
             if not self.url:
                 if not waiting_for_wayback:
                     errors["url"] = "Enter the link to the archived copy."
-            elif self.method == self.Method.WAYBACK:
+            elif self.method in self.WAYBACK_METHODS:
                 host = (urlsplit(self.url).hostname or "").lower()
                 if host != WAYBACK_HOST:
                     errors["url"] = f"A Wayback Machine link must be on {WAYBACK_HOST}."

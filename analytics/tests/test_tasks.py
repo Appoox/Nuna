@@ -94,8 +94,10 @@ class ScheduleAndPermissionTests(TestCase):
         )
         due = schedule.next_run.astimezone(ZoneInfo("Asia/Kolkata"))
         self.assertEqual((due.hour, due.minute), (3, 30))
-        # No other job is scheduled: Simple Law's monthly downloads are not used.
-        self.assertEqual(Schedule.objects.count(), 1)
+        # No other analytics job is scheduled: Simple Law's monthly downloads
+        # are not used. (The Wayback job has a schedule of its own, made by
+        # evidence/0005.)
+        self.assertEqual(Schedule.objects.filter(func__startswith="analytics.").count(), 1)
 
     def test_the_dashboard_permission_is_given_to_no_group(self):
         """Only superusers see the dashboard: its permission exists, and no group has it."""

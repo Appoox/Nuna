@@ -1,11 +1,12 @@
 # Specification
 
 The agreed design of the fact tracker, നുണയുഗം (Nunayugam), as decided by the
-owner up to 29 November 2026. Anything not written here is **not decided**: ask.
+owner up to 1 December 2026. Anything not written here is **not decided**: ask.
 
 Contents: [Scope](#1-scope) · [Data model](#2-data-model) · [Choices](#3-choices) ·
 [Rules](#4-rules) · [The public site](#4a-the-public-site) ·
-[Analytics](#4b-analytics) · [Left out on purpose](#5-left-out-on-purpose) ·
+[Analytics](#4b-analytics) · [The Wayback job and background jobs](#4c-the-wayback-job-and-background-jobs) ·
+[Left out on purpose](#5-left-out-on-purpose) ·
 [Parked and undecided](#6-parked-and-undecided) ·
 [Ask before each step](#7-ask-before-each-step) ·
 [Provisional choices](#8-provisional-choices) · [Useful facts](#9-useful-facts)
@@ -62,6 +63,7 @@ Which app holds what:
 | `evidence` | `Source`, `Capture`, `Citation`, `StatementCitation`, `TruthCitation`, `ActionCitation`, `ContradictedCitation` (all built) |
 | `website` | `HomePage`, `HomePin`, `TextPage`, `CorrectionsPage` (Wagtail pages, built 29 November 2026) |
 | `analytics` | `PageView`, `Event`, `ServerHit`, `DailyTotal` (built 29 November 2026; section 4b) |
+| `jobs` | No models: the admin's "Background jobs" screen and the shared cache table the worker writes its status to (built 1 December 2026; section 4c) |
 | `api` | No models: the read-only API and the bulk downloads |
 
 `Correction` and its two subclasses live in `entries` (decided 15 November
@@ -72,7 +74,8 @@ and actions. `entries` therefore never imports from `evidence`. The choice
 lists both apps use (`*_language`, `*_precision`) are in `entries/choices.py`.
 `website` imports from both, and neither imports from it. `analytics`
 imports from none of the three: the public site's base template loads its
-template tag, and it records Wagtail pages by their id.
+template tag, and it records Wagtail pages by their id. `jobs` imports from
+none of the others either: it reads Django-Q2's own records.
 
 ### 2.1 Fact sheets
 
@@ -201,9 +204,11 @@ Action "0..*" --> "0..1" Speaker : contradicted_speaker
 
 Every citation points to one `Source` and says where in it to look: a page, a
 start and end time, a note, or the exact excerpt. One source can back many
-entries. Its `Capture` rows are saved copies. `job_id` and `error` belong to
-the automatic Wayback capture. `published_on_precision` says how much of a
-source's publication date is known (rule 16).
+entries. Its `Capture` rows are saved copies. `status`, `job_id`, `error`,
+`requested_url`, `requested_at`, `checked_at`, `attempts` and
+`next_attempt_at` belong to the automatic Wayback capture (section 4c); an
+empty `requested_url` marks a copy added by hand. `published_on_precision`
+says how much of a source's publication date is known (rule 16).
 
 ```mermaid
 %% Figure 3: evidence. Each citation points at one Source and says where in it to look.
@@ -264,6 +269,11 @@ class Capture {
   status : CharField
   job_id : CharField
   error : TextField
+  requested_url : URLField
+  requested_at : DateTimeField
+  checked_at : DateTimeField
+  attempts : PositiveSmallIntegerField
+  next_attempt_at : DateTimeField
 }
 FactSheet "1" *-- "1..*" StatementCitation : statement_citations
 FactSheet "1" *-- "0..*" TruthCitation : truth_citations
@@ -447,7 +457,7 @@ HomePage "1" --> "0..1" CorrectionsPage : child
 | `Action.kind` | contradiction · notable (only "contradiction" can be chosen for now) |
 | `Action.action_type` | government_order · cabinet_decision · legislation · budget_spending · appointment · reversal · other |
 | `Source.kind` | video · news_article · newspaper_clipping · official_document · social_media_post · other |
-| `Capture.method` | wayback · archive_today · stored_file |
+| `Capture.method` | wayback · wayback_screenshot · archive_today · stored_file |
 | `Capture.status` | pending · ok · failed |
 | `Correction.kind` | correction · clarification · update |
 | Cover video file types | mp4 · webm (`COVER_VIDEO_EXTENSIONS` in `config/settings.py`) |
@@ -506,13 +516,15 @@ saved copies. `social_media_post` was added the same day.
    software has no rule about who can be added. A speaker has a name only; the
    title at the time is stored on each fact sheet.
 8. **Archiving.** Saving a source with an original URL queues a Wayback
-   capture on the Django-Q2 worker. The result is a `Capture` with a status,
-   the Internet Archive's job ID and, on failure, the error. archive.today
-   links and stored files are added by hand. Stored files are the full files,
-   are public, and carry a SHA-256 hash. A Wayback link can also be added by
-   hand, for example an older snapshot of a page that was later changed. A
-   copy added by hand has the status `ok` and no job ID. The queue itself
-   arrives with step 7: until then saving a source queues nothing.
+   capture on the Django-Q2 worker, when the source has no Wayback copy that
+   is saved or pending, or when its original URL has changed (built in patch
+   9; section 4c). The result is a `Capture` with a status, the Internet
+   Archive's job ID and, on failure, the error, plus a second copy for the
+   Archive's full-page screenshot. archive.today links and stored files are
+   added by hand. Stored files are the full files, are public, and carry a
+   SHA-256 hash. A Wayback link can also be added by hand, for example an
+   older snapshot of a page that was later changed. A copy added by hand has
+   the status `ok` and no job ID.
 9. **Storage.** Stored files are kept on the server's disk for now.
 10. **Public data.** A read-only JSON API plus bulk CSV and JSON downloads.
     Both carry published entries only, show retracted ones with their
@@ -520,6 +532,8 @@ saved copies. `social_media_post` was added the same day.
     internal and never public.
 11. **Version history** is kept for fact sheets and actions only.
 12. **Admin menu.** Every model has its own item in the Wagtail main menu.
+    Wagtail pages (the home page and the text pages) stay under Wagtail's
+    own "Pages" item (decided 1 December 2026).
 13. **Sources.** A source needs a kind and a title. Language, publisher,
     publication date, original URL and notes are optional. Two sources may
     have the same original URL: the second one is saved, and the admin then
@@ -658,6 +672,56 @@ the questions that followed. Built in patch 0008, on top of patch 0007.
    **Analytics** in the admin's menu, with a seven-day panel on the admin's
    home page, for **superusers only**: its permission
    (`analytics.view_dashboard`) is given to no group.
+9. **Saying what is measured.** "About this site" gets a short paragraph
+   on what the site measures, written by the owner in the admin (decided
+   1 December 2026). Nothing in the code adds it.
+
+## 4c. The Wayback job and background jobs
+
+Decided between 29 November and 1 December 2026 (the owner's answers 4–12
+and 34–41), and built in patch 0009.
+
+1. **Keys.** The owner creates an archive.org account and puts its two keys
+   in `.env` (`WAYBACK_ACCESS_KEY`, `WAYBACK_SECRET_KEY`), from
+   https://archive.org/account/s3.php. Without both, saving a source queues
+   nothing, and the worker logs once that the keys are missing.
+2. **Which saves queue a capture.** A save of a source with an original URL,
+   when the source has no Wayback copy (of its page) that is saved or
+   pending, or when its original URL has just changed. A Wayback link added
+   by hand counts. A failed copy does not.
+3. **"Save and make a new Wayback copy"**, beside "Save" on a source's edit
+   screen, asks for a new copy even when one exists, for a page that has
+   changed.
+4. **What is asked for.** A plain capture plus a full-page screenshot. The
+   screenshot is a second copy of the kind "Wayback screenshot", linked to
+   the Archive's screenshot address; the public page labels it "Screenshot
+   (Internet Archive)". No linked pages are captured.
+5. **Pacing.** One request at a time, at least 10 seconds apart. The result
+   is asked for every 30 seconds, for up to 10 minutes. A copy's time is the
+   Archive's capture time; its link is the Archive's address for the
+   snapshot, with the address it finally captured (after redirects).
+6. **Retries.** A temporary error is tried again three times, after 10
+   minutes, 1 hour and 6 hours; the fourth temporary error fails the copy.
+   A permanent error fails it at once. The lists of codes are in
+   `evidence/wayback.py`.
+7. **In the admin.** An automatic copy shows where it stands in one line on
+   its source's form, and its method, link, file and time are read-only.
+   The Sources list filters by Wayback copy (saved, pending, failed, none).
+   The admin's home page shows "Saved copies that failed" while at least one
+   has.
+8. **Older sources.** `manage.py wayback_capture_missing` queues every
+   source with an original URL and no Wayback copy, once, after the keys are
+   set.
+9. **How the job runs.** Every minute on the schedule "wayback: captures"
+   (migration `evidence/0005`), and straight after a save. A run that
+   succeeds is not recorded; a run that fails is.
+10. **"Background jobs"** in the admin, for superusers (menu order 180), in
+    its own app, `jobs`: whether the worker is running (live), its
+    schedules with "Run now", the tasks waiting, and the last 100 finished
+    tasks with "Try again" on a failed one.
+11. **The worker's live status** is kept in a shared cache in PostgreSQL
+    (Django's database cache, the "worker" cache, table
+    `jobs_worker_cache`), so the web process can read it.
 
 ## 5. Left out on purpose
 
@@ -670,6 +734,7 @@ Do not add these without asking:
 - The venue of a statement.
 - Version history on sources, speakers and topics.
 - Caddy, or any proxy, in the development setup.
+- Sample data (decided 1 December 2026): there is no sample-data step.
 - Analytics beyond its first level: a consent banner, a cookie, a visitor's
   location from the IP address, returning visitors and their paths through
   the site (section 4b).
@@ -680,9 +745,12 @@ Do not add these without asking:
 - **The bilingual page's layout** follows the owner's mock-up v4 (29 November
   2026).
 - **The site's name** was decided on 29 November 2026: നുണയുഗം (Nunayugam).
-- **Hosting** is not decided. The recommendation given was one small VPS
-  running Docker Compose.
-- **Cloudflare R2** is being considered for backup, storage or both.
+- **Hosting** was decided on 1 December 2026: the owner's Hetzner VPS,
+  running Docker Compose, with Caddy for HTTPS. The domain is to be bought
+  from Cloudflare (nunayugam.com is the top contender), with its records set
+  to "DNS only", not proxied. Backups go to the owner's personal Google
+  Drive; how is asked at the production step. Stored files stay on the
+  server's disk. Cloudflare R2 is not used.
 - **The share image** of the mock-up's "Link preview" board, and "Download
   the image for this check", are parked (29 November 2026): drawing Malayalam
   correctly in an image on the server needs text-shaping support that has
@@ -691,8 +759,11 @@ Do not add these without asking:
   `website/labels.py`, the Malayalam ordinals except the third, and the six
   month names marked "CHECK".
 - **Text still to be written** in the admin: [START MONTH] on the home page,
-  [WHO RUNS THIS SITE…] and [LICENCE] on "How we check", and the "About this
-  site" page.
+  [WHO RUNS THIS SITE…] and [LICENCE] on "How we check" (the data's licence
+  is CC BY 4.0, decided 1 December 2026), and the "About this site" page,
+  including a short paragraph on what the site measures (section 4b).
+- **The analytics globe's map of India** stays as it is (decided 1 December
+  2026).
 
 ## 7. Ask before each step
 
@@ -714,43 +785,38 @@ limit: ask about anything else that is unclear.
 
 **9. The Wayback job** (number 7 before the front end and analytics took
 numbers 7 and 8)
-- The worker it runs on was set up in patch 8 (section 4b, rule 7).
-- Where do the Internet Archive API keys come from, and who creates the account?
-- How often, and how many times, is a failed capture retried?
-- Should Django's own admin be added to show Django-Q2's task screens?
-- Which saves queue a capture: every save of a source with an original URL,
-  or only while it has no Wayback copy yet?
-- `status`, `job_id` and `error` are not on the source form yet. Show them,
-  read-only, once the job exists?
+- Answered between 29 November and 1 December 2026; built in patch 9. The
+  decisions are in section 4c. Django's own admin is not added: the
+  "Background jobs" screen shows the worker instead.
 
-**10. API and downloads**
-- The URL prefix and version, the page size, and which filters are offered.
-- The shape of the CSV files, given that an entry has many citations.
-- Are the download files built on request or regenerated on publish?
+**10. API and downloads** (decided 1 December 2026; anything else is asked
+before building)
+- Addresses under `/api/v1/`, 50 entries a page, and the same filters as
+  the public lists (rating, topic, speaker, search) plus date ranges.
+- The CSV download is separate files for entries, citations, sources and
+  corrections, linked by ID, together in one ZIP file.
+- Downloads are built when asked for, which keeps them current; rebuilding
+  them on the worker can come later if the site grows.
+- The data's licence is CC BY 4.0.
 - Then add the site's download links: "Download the data" in the footer,
   "Download this list" on the statements list, and the home page's "Take the
   whole list with you" card.
 
-**Open since the front end's addresses were decided**
-- Should slugs be unique, and only among published entries? The addresses
-  decided on 29 November 2026 hold the ID, so nothing requires it; slugs
-  stay not unique until the owner decides.
+**Decided since the front end's addresses**
+- Slugs stay not unique (decided 1 December 2026): the addresses hold the ID.
 
-**11. Sample data**
-- Sample entries must be plainly fictional. Never attribute an invented
-  statement to a real person or body. Confirm the approach with the owner.
-
-**12. Production**
-- Hosting, HTTPS, backups, and where stored files live.
-- The worker must run in production too, or the analytics' nightly job (and
-  the Wayback job) never runs.
-- Should the public site say what it measures (a short note, for example on
-  "About this site")? Nothing on the public site mentions analytics yet.
-- Stored files may be HTML (owner's decision), and an HTML file opened from
-  the site's own address can run scripts there. How are stored files served
-  safely: as downloads, or from a separate address?
-- Uploads may be up to 500 MB. The web server, and any proxy in front of it,
-  must allow that (see the Cloudflare limit in section 9).
+**11. Production** (number 12 before sample data was dropped)
+- Decided on 1 December 2026: the owner's Hetzner VPS with Docker Compose;
+  Caddy for HTTPS; the domain from Cloudflare with "DNS only" records
+  (nunayugam.com is the top contender); stored files on the server's disk;
+  stored HTML files served as downloads, with the browser told not to run
+  scripts in them; backups to the owner's personal Google Drive.
+- Still to ask: how the backups reach Google Drive (which tool, how often,
+  how long they are kept, and the Google login on the server).
+- The worker must run in production too, or the analytics' nightly job and
+  the Wayback job never run. The Wayback keys go in the server's `.env`.
+- Uploads may be up to 500 MB. The web server must allow that. With
+  Cloudflare's records "DNS only", its 100 MB limit does not apply.
 - Split the instructions: one file for development, one for production.
 
 ## 8. Provisional choices
@@ -758,7 +824,8 @@ numbers 7 and 8)
 Made while building patches 1 and 2 without an explicit decision. The owner
 has seen them and may change any of them:
 
-- The project is named `fact-tracker` in `pyproject.toml`, as a placeholder.
+- The project was named `fact-tracker` in `pyproject.toml`, as a
+  placeholder. It is `nunayugam` since 1 December 2026.
 - The development database and user are both called `tracker`.
 - The time zone is `Asia/Kolkata`.
 - Django's own admin and Wagtail's forms and redirects modules are not installed.
@@ -854,8 +921,8 @@ Made while building patch 7 (the public site), in the same way:
 
 - **Name and address.** The wordmark and citations write the name in
   Malayalam letters (the mock-up's default); the admin's name
-  (`WAGTAIL_SITE_NAME`) is "Nunayugam". `pyproject.toml` still says
-  `fact-tracker`. The footer and citations show the address the site is
+  (`WAGTAIL_SITE_NAME`) is "Nunayugam". `pyproject.toml` says `nunayugam`
+  since patch 9. The footer and citations show the address the site is
   served at, not a fixed domain.
 - **Citations** read: name, “title”, ID, "published" date, "updated" date
   (when there are corrections), then the short address. The title's own full
@@ -865,7 +932,7 @@ Made while building patch 7 (the public site), in the same way:
   Django (301).
 - **What was done, in one line.** The action page's "did" panel and the
   action cards use the first paragraph of the description. There is no
-  separate one-line field (ask the owner whether to add one).
+  separate one-line field (the owner kept it that way on 1 December 2026).
 - **The home page.** The main pinned card shows the English quote (up to 40
   words), the chart's squares and the verdict. Automatic picks (no pins,
   "recent" lists) leave out withdrawn entries and are labelled "Latest" and
@@ -912,7 +979,7 @@ Made while building patch 7 (the public site), in the same way:
 - **Left out:** the mock-up's "fictional sample" bar, the download links
   (until the API), and the "Take the whole list with you" card.
 - **The editable pages** are under Wagtail's own "Pages" menu item, not each
-  in the main menu as rule 12 says for models (ask the owner). "How we
+  in the main menu (rule 12 was reworded for this on 1 December 2026). "How we
   check" keeps the mock-up's text, without its sentence about downloads,
   which arrive with the API. The corrections page's introduction and the
   "About this site" placeholder are new text.
@@ -947,7 +1014,55 @@ Made while building patch 8 (analytics and the worker), in the same way:
 - The worker's service builds the same image as `web`, from the same
   `Dockerfile`; Docker's cache makes the second build immediate.
 - Django's own admin, where Django-Q2 shows its tasks and schedules, is
-  still not installed (asked under step 9).
+  still not installed (decided 1 December 2026: the "Background jobs"
+  screen shows the worker instead; section 4c).
+
+Made while building patch 9 (the Wayback job and "Background jobs"), in the
+same way:
+
+- **Error codes.** Besides the ones named when asked: a code the Archive
+  adds later counts as temporary; "captured too often today" fails at once
+  (try again the next day with "Save and make a new Wayback copy"); keys the
+  Archive refuses (HTTP 401 or 403) fail at once, with a message naming the
+  two settings; a busy Archive (HTTP 429 or 5xx), a network error and an
+  answer that is not JSON are temporary.
+- **A result that cannot be fetched** (network error) is not an error: the
+  next check tries again, until the 10 minutes run out.
+- **The screenshot's link** is the address the Archive returns
+  (`web.archive.org/screenshot/<page address>`, made https). The Archive's
+  document gives no timestamped address for it, so the link may show the
+  newest screenshot of that page rather than this capture's (not checked:
+  no keys here). The screenshot copy comes last among the copies and shares
+  the page copy's job ID and time. If the Archive made none, there is no
+  screenshot copy and no error.
+- **Automatic copies on the form.** Method, link, file and time are
+  read-only; the copy can still be removed or moved. Failed copies stay
+  until removed by hand, and the home page panel counts every one.
+- **A changed URL** while a copy of the old one is pending: both are
+  captured.
+- **Copying a source** (Wagtail's "Copy"): a saved automatic copy is
+  carried over as an ordinary copy of the same link; a pending or failed one
+  is left out, and the new source asks for its own when saved.
+- **The action** "Save and make a new Wayback copy" saves the form first,
+  is offered on the edit screen only, and explains when nothing could be
+  asked for (no original URL, no keys).
+- **The filter's "None"** means no Wayback copy of the page at all, so a
+  source whose only copy failed is not "None"; "Failed" means any failed
+  copy.
+- **Runs** last at most 40 seconds; one at a time, through a lock in the
+  shared cache that expires after 90 seconds if a run is cut off. The
+  "no keys" line is logged once per worker process. Requests name
+  themselves "nunayugam-wayback/1".
+- **"Background jobs"**: at `/admin/background-jobs/`, the "cogs" icon, menu
+  order 180. "Run now" does not move the schedule's next run; "Try again"
+  keeps the failure's record. The screen does not refresh by itself.
+- **The worker's heartbeat** is Django-Q2's own: it writes its status to the
+  shared cache twice a second, so the database gets about two small writes
+  a second while the worker runs.
+- **The cache** "default" stays Django's per-process memory cache; only the
+  worker's status and the Wayback lock use the database cache.
+- **The project's name** in `pyproject.toml` became `nunayugam`; `uv.lock`
+  was written again with the uv in the image (0.13.8).
 
 ## 9. Useful facts
 
@@ -1010,6 +1125,27 @@ Checked on 15 November 2026. Check again before relying on them.
   (നവംബര്‍); the mock-up writes the modern letters (നവംബർ).
 - The mock-up's fonts are Google Fonts' own pieces. Newsreader's italic only
   goes from weight 400 to 600.
+- Checked on 1 December 2026 in the Internet Archive's "Save Page Now 2
+  Public API Docs" (updated 22 July 2026): the keys are sent as
+  `authorization: LOW <access key>:<secret>`; a job's status can be fetched
+  for about an hour; with keys, 7 captures a minute and 30,000 a day; the
+  same address at most 5 times a day (an error text in the same document
+  says 10); `capture_screenshot=1` adds a `screenshot` field such as
+  `http://web.archive.org/screenshot/<address>`, with no timestamp; when
+  the address was captured within the last hour (`if_not_archived_within`,
+  default 1 hour) the Archive returns that capture instead, in a form the
+  document does not show.
+- Django-Q2 1.11.1 writes the worker's status to Django's cache every half
+  second, with a 3-second expiry. With a cache inside each process, the web
+  process cannot see it; a shared cache (the database one) is needed.
+  A task queued with `save=False` keeps no record when it succeeds, and
+  still keeps one when it fails.
+- django-modelcluster: saving a source's form keeps saved copies added to
+  the database after the form was opened, but a copy the form shows is saved
+  with the form's values, even stale ones, unless its fields are read-only.
+- `uv lock` with uv 0.13.8 (the image's) writes lock revision 5; an older uv
+  writes revision 3. Run it in the image: `docker compose run --rm web uv
+  lock`.
 - Checked on 29 November 2026, Django-Q2 1.11.1: a daily schedule's next run
   is the previous `next_run` plus one day. Moving `next_run` by hand
   therefore moves the time of day for good.

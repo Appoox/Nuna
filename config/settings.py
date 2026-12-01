@@ -75,6 +75,9 @@ INSTALLED_APPS = [
     # The site's own analytics, from the Simple Law website, at its first
     # level only: no cookie, no IP address (docs/spec.md, section 4b).
     "analytics",
+    # The background worker's screen in the admin ("Background jobs") and
+    # the shared cache it reads (docs/spec.md, section 4c).
+    "jobs",
     # Wagtail: the editing interface and everything it needs.
     # Settings edited in the admin, such as the letters of the public IDs.
     "wagtail.contrib.settings",
@@ -292,8 +295,9 @@ WAGTAILDOCS_EXTENSIONS = ["csv", "docx", "key", "odt", "pdf", "pptx", "rtf", "tx
 
 # The worker runs as its own container (`worker` in compose.yaml) with
 # `python manage.py qcluster`. Its queue is a table in the same PostgreSQL
-# database (the "ORM broker"), so it needs nothing more to run. Today it
-# runs analytics' nightly job; the Wayback capture job joins it next.
+# database (the "ORM broker"), so it needs nothing more to run. It runs
+# analytics' nightly job and the Wayback capture job (evidence/wayback.py);
+# its screen in the admin is "Background jobs" (the jobs app).
 Q_CLUSTER = {
     "name": "nuna",
     # How many tasks may run at once. The nightly job is over in seconds.
@@ -315,7 +319,35 @@ Q_CLUSTER = {
     "max_attempts": 3,
     # The ORM broker: the "default" database.
     "orm": "default",
+    # Where the worker keeps its live status (a heartbeat every half
+    # second), so the admin's "Background jobs" screen can show whether it
+    # is running: the shared "worker" cache below. The Wayback job keeps its
+    # one-run-at-a-time lock there too.
+    "cache": "worker",
     # True runs a queued task at once, in the same process, without a
     # worker: for checking something by hand. Off normally.
     "sync": env_bool("Q_SYNC", default=False),
 }
+
+# Django's caches. "default" is Django's own default, a cache inside each
+# process. "worker" is a table in PostgreSQL that every process shares: the
+# worker writes its status there and the web process reads it (decided
+# 1 December 2026). Migration jobs/0001 creates the table.
+CACHES = {
+    "default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"},
+    "worker": {
+        "BACKEND": "django.core.cache.backends.db.DatabaseCache",
+        "LOCATION": "jobs_worker_cache",
+    },
+}
+
+
+# ---------------------------------------------------------------------------
+# Wayback Machine (the Internet Archive's Save Page Now API)
+# ---------------------------------------------------------------------------
+
+# The two keys of the Internet Archive account the captures are made with,
+# from https://archive.org/account/s3.php. Without both, saving a source
+# asks for no capture and the worker sends nothing (evidence/wayback.py).
+WAYBACK_ACCESS_KEY = env("WAYBACK_ACCESS_KEY", "")
+WAYBACK_SECRET_KEY = env("WAYBACK_SECRET_KEY", "")

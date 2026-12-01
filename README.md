@@ -11,9 +11,10 @@ a page for every fact sheet and action, the lists with search and filters,
 and the editable pages. Fact sheets, actions, sources, speakers and topics
 can each have a cover image and video. The site measures its own readers
 (no cookie, no IP address) and shows the figures in the admin under
-Analytics, for superusers; a background worker runs the nightly job. The
-archiving job, the public API and the production setup arrive in later
-changes.
+Analytics, for superusers. A background worker runs the nightly analytics
+job and saves each source's page to the Wayback Machine; its work is shown
+under Background jobs, for superusers. The public API and the production
+setup arrive in later changes.
 
 ## Requirements
 
@@ -32,6 +33,11 @@ docker compose up                                              # start Postgres,
 
 Then open <http://localhost:8000/admin/> and log in. The public site is at
 <http://localhost:8000/>.
+
+Saving a source asks the Wayback Machine for a copy only when the Internet
+Archive's two keys are in `.env` (`WAYBACK_ACCESS_KEY`, `WAYBACK_SECRET_KEY`,
+from <https://archive.org/account/s3.php>). Without them, everything else
+works and no copy is asked for.
 
 ## Everyday commands
 
@@ -53,9 +59,10 @@ Code edits reload the development server automatically. Rebuild the image
 | --- | --- |
 | `config/` | Project settings, URL routes and the server entry point |
 | `entries/` | Speakers, topics, fact sheets, actions, corrections, covers and the public ID letters |
-| `evidence/` | Sources, their saved copies, and citations |
+| `evidence/` | Sources, their saved copies (and the job that asks the Wayback Machine for them), and citations |
 | `website/` | The public site: its pages, templates, styles, fonts and interface words |
 | `analytics/` | The site's own analytics: what is recorded, the nightly job, and the dashboard in the admin |
+| `jobs/` | The background worker's "Background jobs" screen in the admin, and the shared cache it reads |
 | `manage.py` | Django's command-line tool |
 | `pyproject.toml`, `uv.lock` | Dependencies and their exact pinned versions |
 | `Dockerfile`, `compose.yaml` | The development environment |
