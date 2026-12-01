@@ -1,0 +1,15 @@
+{% extends "website/base.html" %}
+{% comment %}
+    The page shown for an address that leads nowhere (only when DJANGO_DEBUG
+    is off; in development Django shows its own page instead).
+{% endcomment %}
+{% load website %}
+{% block title %}{% t "not_found_title" %}{% endblock %}
+{% block main_class %}wrap list-page{% endblock %}
+{% block content %}
+    <div class="list-head">
+        {% t "not_found_title" as h %}<h1 class="page-title" lang="{{ h.lang }}">{{ h }}</h1>
+    </div>
+    {% t "not_found_text" as l %}<p class="page-intro" lang="{{ l.lang }}">{{ l }}</p>
+    <p><a class="btn btn--dark" href="{% url 'website:statements' %}">{% t "all_checked_statements" %}</a></p>
+{% endblock %}

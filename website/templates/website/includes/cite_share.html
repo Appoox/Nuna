@@ -1,0 +1,21 @@
+{% comment %}
+    "Cite this check", with its ready-made citation, and the share buttons.
+
+    The copy buttons need JavaScript, so they start hidden and site.js shows
+    them. Sending on WhatsApp is a plain link. A draft in the admin's
+    preview has no address yet, so it has nothing to share.
+{% endcomment %}{% load website %}
+<div class="entry-section__body cite-share">
+    <div class="card cite-box">
+        {% t "cite_this_check" as l %}<span class="small-label" lang="{{ l.lang }}">{{ l }}</span>
+        <span class="cite-box__text">{{ entry.citation }}</span>
+        {% t "copy_citation" as l %}{% t "copied" as done %}<button type="button" class="btn btn--outline btn--small" data-copy="{{ entry.citation }}" data-done="{{ done }}" lang="{{ l.lang }}" hidden>{{ l }}</button>
+    </div>
+    {% if entry.url %}
+        <div class="share-box">
+            {% t "share" as l %}<span class="small-label" lang="{{ l.lang }}">{{ l }}</span>
+            {% t "send_on_whatsapp" as l %}<a class="btn btn--dark btn--wide" href="{{ entry.whatsapp }}" rel="noopener" lang="{{ l.lang }}">{{ l }}</a>
+            {% t "copy_link" as l %}{% t "copied" as done %}<button type="button" class="btn btn--soft btn--wide" data-copy="{{ entry.url }}" data-done="{{ done }}" lang="{{ l.lang }}" hidden>{{ l }}</button>
+        </div>
+    {% endif %}
+</div>

@@ -1,0 +1,15 @@
+{% load static %}
+{% comment %}
+The page script (docs/spec.md, section 4b). Deferred, so it never holds up
+the page.
+
+data-token is this page view's signed id: what the script reports
+against, and the only thing that authorises a report. It is empty for a
+page that is not being measured — a logged-in editor's, or a preview —
+and the script then sends nothing.
+
+The file name was checked by Simple Law against ad blockers' default
+lists (see analytics/views.py). An external file, not inline, so a
+Content Security Policy needs no exception for it.
+{% endcomment %}
+<script src="{% static 'analytics/js/site-activity.js' %}" data-site-activity data-token="{{ token }}" data-endpoint="{{ endpoint }}" defer></script>

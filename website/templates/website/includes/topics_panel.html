@@ -1,0 +1,22 @@
+{% comment %}
+    The open Topics menu: every topic in use, with its Malayalam name and its
+    number of statements, each linking to the list of statements on it.
+    The heading is in both languages, as in the mock-up.
+{% endcomment %}{% load website %}
+<div class="topics-panel">
+    <span class="kicker">{% t "topics" in_language="en" %} · <span lang="ml">{% t "topics" in_language="ml" %}</span></span>
+    <div class="topics-panel__grid">
+        {% for topic in site.topics %}
+            {% if topic.sheet_count %}
+                <a class="topics-panel__link" href="{% url 'website:statements' %}?topic={{ topic.pk }}">
+                    <span class="stack">
+                        <strong>{{ topic|topic_name }}</strong>
+                        {% if topic.name_ml and topic.name_en %}<span class="muted" lang="ml">{{ topic.name_ml }}</span>{% endif %}
+                    </span>
+                    <span class="muted num">{{ topic.sheet_count }}</span>
+                </a>
+            {% endif %}
+        {% endfor %}
+    </div>
+    {% t "see_every_statement_by_topic" as l %}<a class="topics-panel__all" href="{% url 'website:statements' %}" lang="{{ l.lang }}">{{ l }}</a>
+</div>

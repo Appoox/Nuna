@@ -1,0 +1,25 @@
+{% comment %}
+    An entry's public corrections log: each note with its kind and date,
+    in English and in Malayalam side by side. Without notes: "No
+    corrections so far." `corrections` is a list of presenters.CorrectionView.
+{% endcomment %}{% load website %}
+<div class="entry-section__body">
+    {% for note in corrections %}
+        <div class="pair correction">
+            {% if note.note_en %}
+                <div class="correction__note">
+                    <span class="correction__kind" lang="en">{% t note.kind_key in_language="en" %} · {% date note.date %}</span>
+                    <p lang="en">{{ note.note_en|linebreaksbr }}</p>
+                </div>
+            {% endif %}
+            {% if note.note_ml %}
+                <div class="correction__note">
+                    {% t note.kind_key in_language="ml" as kind %}<span class="correction__kind" lang="{{ kind.lang }}">{{ kind }} · {% if kind.lang == "ml" %}{% date note.date "long" "ml" %}{% else %}{% date note.date %}{% endif %}</span>
+                    <p lang="ml">{{ note.note_ml|linebreaksbr }}</p>
+                </div>
+            {% endif %}
+        </div>
+    {% empty %}
+        <p class="no-corrections">{% t "no_corrections" as l %}<span lang="{{ l.lang }}">{{ l }}</span>{% t_alt "no_corrections" as l2 %}{% if l2 %} <span class="muted-2" lang="{{ l2.lang }}">{{ l2 }}</span>{% endif %}</p>
+    {% endfor %}
+</div>

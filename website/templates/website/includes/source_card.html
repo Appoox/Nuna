@@ -1,0 +1,27 @@
+{% comment %}
+    One citation, as a card: its number, the kind of source, the title,
+    publisher, date and where to look, the excerpt and its translation, and
+    the links to the original and to every saved copy.
+
+    `c` is a presenters.CitationView. With mini=True the card is the smaller
+    one used inside an action's "said" and "did" panels.
+{% endcomment %}{% load website %}
+<li class="source-card{% if mini %} source-card--mini{% endif %}" id="{{ c.anchor }}">
+    {% if c.number and not mini %}<span class="source-card__num">{{ c.number }}</span>{% endif %}
+    <div class="source-card__body">
+        {% t c.kind_key as kind %}<span class="source-card__kind" lang="{{ kind.lang }}">{% include "website/includes/icon.html" with name=c.icon size=16 %}{{ kind }}</span>
+        <span class="source-card__title" lang="{{ c.title_lang }}">{{ c.title }}</span>
+        {% source_meta c as meta %}{% if meta %}<span class="source-card__meta">{{ meta }}</span>{% endif %}
+        {% if c.excerpt or c.excerpt_translation %}
+            <span class="source-card__excerpt">
+                {% if c.excerpt %}<span lang="{{ c.excerpt|ml_lang }}">“{{ c.excerpt }}”</span>{% endif %}
+                {% if c.excerpt_translation %}{% t "excerpt_translation" text=c.excerpt_translation as tr %}<span class="source-card__translation" lang="{{ tr.lang }}">{{ tr }}</span>{% endif %}
+            </span>
+        {% endif %}
+        {% if c.links %}
+            <span class="source-card__links">
+                {% for link in c.links %}{% t_item link as l %}<a href="{{ link.url }}" lang="{{ l.lang }}" rel="noopener">{{ l }}</a>{% endfor %}
+            </span>
+        {% endif %}
+    </div>
+</li>

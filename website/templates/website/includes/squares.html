@@ -1,0 +1,5 @@
+{% comment %}
+    The squares of a chart alone, in one wrapping row, as on the home
+    page's pinned card and on phones under the verdict. `chart` is a
+    presenters.ChartView.
+{% endcomment %}<div class="squares" role="img" aria-label="{{ chart.description }}" style="--columns: {{ chart.columns }}">{% for style in chart.squares %}<span class="square square--{{ style }}"></span>{% endfor %}</div>

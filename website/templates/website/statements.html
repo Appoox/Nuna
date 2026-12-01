@@ -1,0 +1,112 @@
+{% extends "website/base.html" %}
+{% comment %}
+    The list of all checked statements, as in the mock-up's "All statements".
+
+    Search, rating, topic, speaker and order are in the address, so a
+    filtered list can be linked to and works without JavaScript: the rating
+    buttons are links, the rest is a form with a "Show" button (site.js
+    sends the form by itself when a choice changes, and hides the button).
+    "Download this list" waits for the API step.
+
+    Given by website.views.statements: rows, total, shown, more_url,
+    rating_buttons, the options of the menus, checked_most.
+{% endcomment %}
+{% load website %}
+
+{% block title %}{% t "all_checked_statements" %}{% endblock %}
+{% block main_class %}wrap list-page{% endblock %}
+
+{% block content %}
+    <div class="list-head">
+        <div class="stack gap-6">
+            {% t "all_checked_statements" as h %}<h1 class="page-title" lang="{{ h.lang }}">{{ h }}</h1>
+            {% t_alt "all_checked_statements" as h2 %}{% if h2 %}<p class="page-title-alt" lang="{{ h2.lang }}">{{ h2 }}</p>{% endif %}
+        </div>
+    </div>
+
+    <form class="filters" method="get" action="{% url 'website:statements' %}" data-autosubmit>
+        <label class="filters__search">
+            {% t "search" as l %}<span lang="{{ l.lang }}">{{ l }}</span>
+            <span class="search-field">
+                {% include "website/includes/icon.html" with name="search" size=18 %}
+                <input type="search" name="q" value="{{ query }}" placeholder="{% t 'search_placeholder' %}">
+            </span>
+        </label>
+        {% if rating %}<input type="hidden" name="rating" value="{{ rating }}">{% endif %}
+        <div class="filters__row">
+            <div class="filters__group">
+                {% t "rating" as l %}<span class="filters__label" id="rating-label" lang="{{ l.lang }}">{{ l }}</span>
+                <div class="pill-group" role="group" aria-labelledby="rating-label">
+                    {% for button in rating_buttons %}
+                        {% t button.label as l %}<a class="pill{% if button.key == rating %} is-on{% endif %}" href="{{ button.url }}"{% if button.key == rating %} aria-current="true"{% endif %}><span lang="{{ l.lang }}">{{ l }}</span> <span class="pill__count num">{{ button.count }}</span></a>
+                    {% endfor %}
+                </div>
+            </div>
+            <label class="filters__group">
+                {% t "topic" as l %}<span class="filters__label" lang="{{ l.lang }}">{{ l }}</span>
+                <select name="topic">
+                    <option value="">{% t "all_topics" %}</option>
+                    {% for topic in topic_options %}<option value="{{ topic.pk }}"{% if topic.pk == topic_id %} selected{% endif %}>{{ topic|topic_name:ui_lang }}</option>{% endfor %}
+                </select>
+            </label>
+            <label class="filters__group">
+                {% t "who_said_it" as l %}<span class="filters__label" lang="{{ l.lang }}">{{ l }}</span>
+                <select name="speaker">
+                    <option value="">{% t "anyone" %}</option>
+                    {% for person in speaker_options %}<option value="{{ person.pk }}"{% if person.pk == speaker_id %} selected{% endif %}>{{ person|speaker:ui_lang }}</option>{% endfor %}
+                </select>
+            </label>
+            <label class="filters__group">
+                {% t "sort" as l %}<span class="filters__label" lang="{{ l.lang }}">{{ l }}</span>
+                <select name="sort">
+                    <option value="newest"{% if sort == "newest" %} selected{% endif %}>{% t "newest_first" %}</option>
+                    <option value="oldest"{% if sort == "oldest" %} selected{% endif %}>{% t "oldest_first" %}</option>
+                    <option value="repeated"{% if sort == "repeated" %} selected{% endif %}>{% t "most_repeated" %}</option>
+                </select>
+            </label>
+            <div class="filters__buttons">
+                <button class="btn btn--dark btn--small" type="submit" data-autosubmit-button>{% t "apply_filters" %}</button>
+                {% if request.GET %}<a class="filters__clear" href="{{ clear_url }}">{% t "clear_filters" %}</a>{% endif %}
+            </div>
+        </div>
+    </form>
+
+    <div class="list-layout">
+        <div class="list-layout__main">
+            {% with order_key="order_"|add:sort %}{% label_value order_key as order %}{% t "showing_statements" shown=shown total=total order=order as l %}<p class="list-count" lang="{{ l.lang }}">{{ l }}</p>{% endwith %}
+            <ol class="rows">
+                {% for card in rows %}{% include "website/includes/statement_row.html" with number=forloop.counter %}{% empty %}<li class="rows__empty">{% t "nothing_found" %}</li>{% endfor %}
+            </ol>
+            {% if more_url %}{% t "show_more" as l %}<a class="btn btn--outline btn--more" href="{{ more_url }}" lang="{{ l.lang }}">{{ l }}</a>{% endif %}
+        </div>
+
+        <aside class="list-layout__side">
+            {% if checked_most %}
+                <div class="side-block">
+                    {% t "checked_most_often" as l %}<h2 class="kicker" lang="{{ l.lang }}">{{ l }}</h2>
+                    {% with most=checked_most.0.sheet_count %}
+                        {% for person in checked_most %}
+                            <a class="speaker-bar" href="{% url 'website:statements' %}?speaker={{ person.pk }}">
+                                <span class="speaker-bar__top"><strong>{{ person|speaker:ui_lang }}</strong><span class="muted num">{{ person.sheet_count }}</span></span>
+                                <span class="speaker-bar__track" aria-hidden="true"><span class="speaker-bar__fill" style="width: {{ person.sheet_count|percent:most }}%">{% for key, count in person.rating_counts.items %}{% if count %}<span class="bar--{{ key }}" style="flex: {{ count }} 1 0"></span>{% endif %}{% endfor %}</span></span>
+                            </a>
+                        {% endfor %}
+                    {% endwith %}
+                    <span class="legend">
+                        <span><span class="legend__swatch bar--false"></span>{% t "rating_false" %}</span>
+                        <span><span class="legend__swatch bar--misleading"></span>{% t "rating_misleading" %}</span>
+                        <span><span class="legend__swatch bar--unsupported"></span>{% t "rating_unsupported" %}</span>
+                    </span>
+                </div>
+            {% endif %}
+            <div class="side-block side-block--ruled">
+                {% t "what_the_ratings_mean" as l %}<h2 class="kicker" lang="{{ l.lang }}">{{ l }}</h2>
+                <p><strong class="text-false">{% t "rating_false" %}</strong> · {% t "meaning_false_short" %}</p>
+                <p><strong class="text-misleading">{% t "rating_misleading" %}</strong> · {% t "meaning_misleading_short" %}</p>
+                <p><strong class="text-unsupported">{% t "rating_unsupported" %}</strong> · {% t "meaning_unsupported_short" %}</p>
+                <p><strong>{% t "withdrawn" %}</strong> · {% t "meaning_withdrawn_short" %}</p>
+                {% if site.how_we_check_url %}<a class="strong-link" href="{{ site.how_we_check_url }}">{% t "how_we_check" %}</a>{% endif %}
+            </div>
+        </aside>
+    </div>
+{% endblock %}

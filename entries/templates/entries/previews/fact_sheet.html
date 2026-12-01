@@ -1,11 +1,12 @@
 {% comment %}
-    The admin's preview of a fact sheet (see FactSheet.get_preview_template).
+    The "Plain record" view of the admin's preview of a fact sheet (see
+    Entry.get_preview_template). The preview opens on the public page; this
+    view is chosen from the preview's list of views.
 
-    There is no front end yet, so this is a plain page that shows every
-    public field in both languages, with the citations, saved copies,
-    repeats, the actions that contradict it, and corrections. It is only
-    reached from the admin's preview button. It can grow into the real page
-    once the front end is designed.
+    This was the whole preview before the front end existed. It is a plain
+    page that shows every public field in both languages, with the citations,
+    saved copies, the chart, repeats, the actions that contradict it, and
+    corrections. It is only reached from the admin's preview button.
 
     `object` is the fact sheet as it stands in the form, which may not be
     saved yet. The sheets that repeat it, and the actions that link to it,
@@ -35,7 +36,7 @@
     </style>
 </head>
 <body>
-    <p class="muted">Admin preview. There is no public page yet.</p>
+    <p class="muted">Admin preview: the plain record. The public page is the preview's other view.</p>
 
     {% if object.is_retracted %}
         <div class="notice">
@@ -111,6 +112,18 @@
             <div lang="ml">{{ object.truth_ml|richtext }}</div>
         </div>
         {% if object.truth_as_of %}<p class="muted">Facts checked on {{ object.truth_as_of|date:"j F Y" }}.</p>{% endif %}
+        {# The chart, as a list of its parts; the public page draws it as squares. #}
+        {% with parts=object.chart_part_list %}
+            {% if parts %}
+                <h3>Chart: {{ object.chart_title_en }}{% if object.chart_title_en and object.chart_title_ml %} / {% endif %}<span lang="ml">{{ object.chart_title_ml }}</span></h3>
+                <ul>
+                    {% for part in parts %}
+                        <li>{{ part.count }} · {{ part.get_style_display }} · {{ part.label_en }}{% if part.label_en and part.label_ml %} / {% endif %}<span lang="ml">{{ part.label_ml }}</span></li>
+                    {% endfor %}
+                </ul>
+                <p class="muted">{{ object.chart_note_en }} <span lang="ml">{{ object.chart_note_ml }}</span></p>
+            {% endif %}
+        {% endwith %}
         <h3>Evidence</h3>
         {% include "entries/previews/citations.html" with citations=object.truth_citations.all %}
     </section>

@@ -10,6 +10,10 @@ by those names only, so this app never imports "evidence".
 
 A repeat of an earlier statement is a fact sheet of its own whose
 `repeat_of` points to the first sheet.
+
+A fact sheet may also carry a small chart of what the record shows: its
+title and note are fields here, its parts are `ChartPart` rows (see
+charts.py).
 """
 
 from django import forms
@@ -22,6 +26,7 @@ from wagtail.fields import RichTextField
 from wagtail.search import index
 
 from ..choices import DatePrecision, Language, format_partial_date
+from .charts import CHART_MAX_SQUARES
 from .covers import cover_panel
 from .entries import Entry, GoLivePanel
 
@@ -83,6 +88,23 @@ class FactSheet(Entry):
     truth_as_of = models.DateField(
         "facts checked on", null=True, blank=True, help_text="The date the explanation was last checked."
     )
+    # The optional chart of what the record shows (the owner's decision of
+    # 29 November 2026). Its parts are the ChartPart rows, `chart_parts`; the
+    # chart is drawn only when there is at least one part.
+    chart_title_en = models.CharField(
+        "chart title (English)",
+        max_length=200,
+        blank=True,
+        help_text="What the squares stand for, as a whole. For example: 14 district hospitals.",
+    )
+    chart_title_ml = models.CharField("chart title (Malayalam)", max_length=200, blank=True)
+    chart_note_en = models.CharField(
+        "chart note (English)",
+        max_length=300,
+        blank=True,
+        help_text="A small line under the chart. For example: From sources 3 and 4, just below.",
+    )
+    chart_note_ml = models.CharField("chart note (Malayalam)", max_length=300, blank=True)
     # A repeat points to the first sheet (rule 5). PROTECT: a sheet that
     # others repeat cannot be deleted.
     repeat_of = models.ForeignKey(
@@ -151,6 +173,27 @@ class FactSheet(Entry):
             heading="Evidence for what is true",
             label="Truth citation",
             help_text="At least one is needed to publish, unless the rating is Unsupported.",
+        ),
+        # The optional chart, folded as it is optional. Its parts are rows
+        # inside the section (see charts.ChartPart for their own fields).
+        MultiFieldPanel(
+            [
+                FieldPanel("chart_title_en"),
+                FieldPanel("chart_title_ml"),
+                InlinePanel(
+                    "chart_parts",
+                    heading="Parts",
+                    label="Chart part",
+                    help_text=(
+                        "Each part is a number of squares with a label. The squares are drawn in this order. "
+                        f"At most {CHART_MAX_SQUARES} squares in all. Leave this empty for no chart."
+                    ),
+                ),
+                FieldPanel("chart_note_en"),
+                FieldPanel("chart_note_ml"),
+            ],
+            heading="Chart: what the record shows",
+            classname="collapsed",
         ),
         FieldPanel("repeat_of"),
         FieldPanel("topics", widget=forms.CheckboxSelectMultiple),
@@ -246,6 +289,22 @@ class FactSheet(Entry):
         if errors:
             raise ValidationError(errors)
 
+    def saving_errors(self):
+        """
+        Refuse, on every save, a chart with more squares than CHART_MAX_SQUARES.
+
+        The parts are counted as they are in memory, as the form attaches
+        them only after `clean` has run (see Entry.saving_errors).
+        """
+        errors = super().saving_errors()
+        total = self.chart_total()
+        if total > CHART_MAX_SQUARES:
+            errors["chart_parts"] = (
+                f"The chart has {total} squares in all. It can have at most {CHART_MAX_SQUARES}; "
+                "use smaller numbers, for example per hundred or in percent."
+            )
+        return errors
+
     def publishing_errors(self):
         """
         Return what stops this fact sheet from being published (rule 3).
@@ -303,6 +362,15 @@ class FactSheet(Entry):
             return []
         return list(self.contradicting_actions.all())
 
-    def get_preview_template(self, request, mode_name):
-        """The admin's preview: a plain page with every public field (no front end yet)."""
-        return "entries/previews/fact_sheet.html"
+    def chart_part_list(self):
+        """The parts of the chart, in order, as they are in memory (the preview's form included)."""
+        return list(self.chart_parts.all())
+
+    def chart_total(self):
+        """The number of squares in the chart: the sum of its parts. Rows left empty count as none."""
+        return sum(part.count or 0 for part in self.chart_part_list())
+
+    # The admin's preview: the "Plain record" view is a plain page with every
+    # public field, the preview used before there was a front end. The
+    # default view is the public page (see Entry.get_preview_template).
+    plain_preview_template = "entries/previews/fact_sheet.html"

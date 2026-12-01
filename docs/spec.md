@@ -1,10 +1,11 @@
 # Specification
 
-The agreed design of the fact tracker's backend, as decided by the owner up to
-19 November 2026. Anything not written here is **not decided**: ask.
+The agreed design of the fact tracker, നുണയുഗം (Nunayugam), as decided by the
+owner up to 29 November 2026. Anything not written here is **not decided**: ask.
 
 Contents: [Scope](#1-scope) · [Data model](#2-data-model) · [Choices](#3-choices) ·
-[Rules](#4-rules) · [Left out on purpose](#5-left-out-on-purpose) ·
+[Rules](#4-rules) · [The public site](#4a-the-public-site) ·
+[Analytics](#4b-analytics) · [Left out on purpose](#5-left-out-on-purpose) ·
 [Parked and undecided](#6-parked-and-undecided) ·
 [Ask before each step](#7-ask-before-each-step) ·
 [Provisional choices](#8-provisional-choices) · [Useful facts](#9-useful-facts)
@@ -23,8 +24,15 @@ Contents: [Scope](#1-scope) · [Data model](#2-data-model) · [Choices](#3-choic
   an image, and optionally a video (decided 18–19 November 2026). A cover is
   never required.
 - There is one editor, the owner. There is no review workflow.
-- The front end is on hold. One decision about it is fixed: each entry has a
-  single page showing English and Malayalam together.
+- The site's name is നുണയുഗം (Nunayugam), decided 29 November 2026.
+- The public front end follows the owner's mock-up (v4), built on the owner's
+  request of 29 November 2026 as one patch (0007). Each entry has a single
+  page showing English and Malayalam together. Its decisions are in section
+  4a.
+- The site measures its own readers with its own analytics, taken from the
+  Simple Law website on the owner's request of 29 November 2026 (patch
+  0008), at its first level only: no consent banner, no cookie, and the IP
+  address is never read. Its decisions are in section 4b.
 
 ## 2. Data model
 
@@ -50,8 +58,10 @@ Which app holds what:
 
 | App | Models |
 | --- | --- |
-| `entries` | `Speaker`, `Topic`, `Cover`, `PublicIdSettings`, `Entry`, `FactSheet`, `Action`, `Correction`, `FactSheetCorrection`, `ActionCorrection` (all built) |
+| `entries` | `Speaker`, `Topic`, `Cover`, `PublicIdSettings`, `Entry`, `FactSheet`, `ChartPart`, `Action`, `Correction`, `FactSheetCorrection`, `ActionCorrection` (all built) |
 | `evidence` | `Source`, `Capture`, `Citation`, `StatementCitation`, `TruthCitation`, `ActionCitation`, `ContradictedCitation` (all built) |
+| `website` | `HomePage`, `HomePin`, `TextPage`, `CorrectionsPage` (Wagtail pages, built 29 November 2026) |
+| `analytics` | `PageView`, `Event`, `ServerHit`, `DailyTotal` (built 29 November 2026; section 4b) |
 | `api` | No models: the read-only API and the bulk downloads |
 
 `Correction` and its two subclasses live in `entries` (decided 15 November
@@ -60,6 +70,9 @@ Which app holds what:
 `evidence` imports from `entries`, because its citations point at fact sheets
 and actions. `entries` therefore never imports from `evidence`. The choice
 lists both apps use (`*_language`, `*_precision`) are in `entries/choices.py`.
+`website` imports from both, and neither imports from it. `analytics`
+imports from none of the three: the public site's base template loads its
+template tag, and it records Wagtail pages by their id.
 
 ### 2.1 Fact sheets
 
@@ -348,6 +361,81 @@ Cover <|-- Topic
 Cover "0..*" --> "0..1" Image : cover_image
 ```
 
+### 2.6 The chart of what the record shows
+
+Decided 29 November 2026 ("build"). A fact sheet may have one small chart of
+squares, as in the mock-up: 14 squares for 14 district hospitals, 6 solid,
+1 striped and 7 outlined. The chart is optional and drawn only when it has
+parts.
+
+```mermaid
+%% Figure 6: the optional chart of a fact sheet.
+classDiagram
+direction LR
+class FactSheet {
+  <<see fig. 1>>
+  chart_title_en : CharField
+  chart_title_ml : CharField
+  chart_note_en : CharField
+  chart_note_ml : CharField
+}
+class ChartPart {
+  <<inline>>
+  fact_sheet : ParentalKey
+  count : PositiveIntegerField
+  label_en : CharField
+  label_ml : CharField
+  style : CharField
+}
+FactSheet "1" *-- "0..*" ChartPart : chart_parts
+```
+
+### 2.7 The site's editable pages
+
+Wagtail pages, edited under "Pages" in the admin, with drafts, versions and
+preview (decided 29 November 2026: page text is editable in the admin).
+
+```mermaid
+%% Figure 7: the editable pages. HomePage is the site's root, at "/".
+classDiagram
+direction TB
+class HomePage {
+  <<page>>
+  hero_*_en / _ml
+  hero_points : StreamField
+  main_pin : ForeignKey
+  count_*_en / _ml
+  section headings _en / _ml
+  method_steps : StreamField
+  quote_*_en / _ml
+  closing_text_en / _ml
+  how_we_check_page : ForeignKey
+  about_page : ForeignKey
+  corrections_page : ForeignKey
+  footer_text_en / _ml
+}
+class HomePin {
+  <<inline>>
+  page : ParentalKey
+  fact_sheet : ForeignKey
+  action : ForeignKey
+}
+class TextPage {
+  <<page>>
+  title_ml : CharField
+  intro_en / intro_ml : TextField
+  body_en / body_ml : StreamField
+}
+class CorrectionsPage {
+  <<page>>
+  title_ml : CharField
+  intro_en / intro_ml : TextField
+}
+HomePage "1" *-- "0..3" HomePin : pins
+HomePage "1" --> "0..*" TextPage : children
+HomePage "1" --> "0..1" CorrectionsPage : child
+```
+
 ## 3. Choices
 
 | Field | Values |
@@ -363,6 +451,7 @@ Cover "0..*" --> "0..1" Image : cover_image
 | `Capture.status` | pending · ok · failed |
 | `Correction.kind` | correction · clarification · update |
 | Cover video file types | mp4 · webm (`COVER_VIDEO_EXTENSIONS` in `config/settings.py`) |
+| `ChartPart.style` | solid (dark) · striped (red) · outline (red) |
 
 `archive_link` was removed from `Source.kind` on 15 November 2026: the kind
 says what a source is, and that it survives only as an archive is shown by its
@@ -468,17 +557,107 @@ saved copies. `social_media_post` was added the same day.
     (decided 19 November 2026).
 19. **Autosave.** Wagtail's autosave of drafts stays on for fact sheets and
     actions (decided 18–19 November 2026). It never publishes.
-20. **Preview.** While there is no front end, a fact sheet's admin preview is a
-    plain page with every public field in both languages, the citations with
-    their saved copies, the repeats and the corrections (decided 18–19
-    November 2026). Actions get the same kind of preview, and a fact sheet's
-    preview also lists the actions that contradict it (decided 19 November
-    2026).
+20. **Preview.** The admin preview of a fact sheet or an action opens on its
+    public page (since 29 November 2026). Its second view, "Plain record", is
+    the plain page used before the front end existed: every public field in
+    both languages, the citations with their saved copies, the chart, the
+    repeats and the corrections (decided 18–19 November 2026). Actions get the
+    same, and a fact sheet's plain record also lists the actions that
+    contradict it (decided 19 November 2026).
 21. **Covers.** See section 2.5. A cover video must be an mp4 or webm file, no
     larger than `STORED_FILE_MAX_MB`, and is stored as
     `covers/<year>/<month>/<name>`. As with stored files, only a new upload is
     checked. Deleting an image from the image library removes it from the
     covers that used it.
+
+22. **The chart** (section 2.6). Each part needs at least one square and a
+    label in at least one language (the database also enforces the label).
+    A chart has at most 100 squares in all (`CHART_MAX_SQUARES`), checked on
+    every save, drafts included.
+
+## 4a. The public site
+
+Decided on 29 November 2026, from the owner's mock-up (v4) and the answers
+to the questions asked before building it.
+
+1. **Technology.** Django templates drawn on the server, one hand-written CSS
+   file (`website/static/website/site.css`), a little plain JavaScript, no
+   build step. Every page works without JavaScript. The fonts (Newsreader,
+   Schibsted Grotesk, Manjari, Noto Serif Malayalam) are served from the site
+   itself, with their licences (`website/static/website/fonts/OFL.txt`).
+2. **Addresses.** An entry is at `/C-142/<slug>/`. `/C-142/`, any older
+   slug, lower case and leading zeros forward to it. Lists are at
+   `/statements/` and `/words-vs-actions/`, with their filters in the
+   address. Topic and speaker links open the filtered list
+   (`?topic=…`, `?speaker=…`); topics and speakers have no pages of their own.
+3. **IDs** stay as rule 1 says, without leading zeros: C-142, not C-0142.
+4. **The language switch** in the header changes the menus and labels only,
+   and is remembered in the reader's browser (a cookie). The address stays the
+   same, and entries always show both languages. On the editable text pages
+   it also chooses which body is shown.
+5. **Interface words** are in `website/labels.py`. Only the Malayalam the
+   mock-up uses is filled in; every other Malayalam label is left for the
+   owner, and English shows until it is filled in. Nothing is made up.
+6. **Pinned entries.** The home page shows one main pinned fact sheet and up
+   to three more pinned entries (fact sheets or actions), chosen on the home
+   page in the admin. With none chosen, the newest are shown.
+7. **Withdrawn.** The public word for a retracted entry is "Withdrawn". Its
+   page keeps a notice at the top with the date and the reason in both
+   languages.
+8. **"Updated"** on an entry's page is the date of its newest correction
+   note, linking to the corrections; re-publishing alone does not count.
+9. **Counts** are of published entries. Withdrawn ones are left out of the
+   counts by rating and of the home page's totals, but are listed.
+10. **Covers** are used only as the image of a link preview, for now.
+11. **Left until later:** the share image and "Download the image for this
+    check" (section 6); the download links and "Take the whole list with you",
+    until the API step.
+12. **Editable pages.** The home page's text, "How we check", "About this
+    site" and the corrections page's introduction are edited in the admin
+    (section 2.7). Migration `website/0002` created them with the mock-up's
+    text, the owner's gaps such as [START MONTH] and [LICENCE] included.
+
+## 4b. Analytics
+
+Decided on 29 November 2026: the owner asked for the analytics of the Simple
+Law website (`Appoox/simple_law_website`, its `analytics` app) and answered
+the questions that followed. Built in patch 0008, on top of patch 0007.
+
+1. **Level A only.** Simple Law measures at three levels; Nuna takes the
+   first, which needs nothing from the visitor. There is no consent banner,
+   no cookie, and the IP address is never read or stored. A test fails if
+   the app's code names the headers that carry it.
+2. **What is recorded for each page view:** the page and its path (never
+   the query string, so a search's words are not kept), the referring
+   **domain** only, the three `utm_` campaign tags, the browser's family,
+   operating system and device class (the User-Agent string itself is not
+   kept), the browser's first preferred language, the language the site was
+   shown in (the header's switch), the screen's width class, the time on the
+   page, how far it was scrolled, and clicks on WhatsApp, email and phone
+   links, links to other sites and file downloads (a document's title or a
+   stored file's name; never an address or number). The **country** comes
+   from the browser's time zone, reported by the page script.
+3. **Every request** the site answers is also counted (path, status, time
+   taken, and a crawler's name), for the "Site health" reports.
+4. **Never counted:** the admin, the admin's previews, the analytics
+   endpoint, static and uploaded files, and anyone logged in.
+5. **Collection.** The middleware (`analytics/middleware.py`) writes the
+   rows; a small script on every public page (`{% analytics_script %}` in
+   `website/templates/website/base.html`) completes the page view and
+   reports clicks to `/site-activity/`, with a signed token that can only
+   describe its own page view.
+6. **Retention.** Raw rows are kept 13 months; daily totals forever. The
+   nightly job (03:30 India time) writes the totals, then deletes the old
+   rows.
+7. **The worker.** Django-Q2, with its queue in PostgreSQL, set up in the
+   same patch: the `worker` service in `compose.yaml` runs `qcluster`, and
+   migration `analytics/0002` creates the nightly schedule.
+8. **The dashboard** is Simple Law's in full: tiles, the trend chart, the
+   globe and flat map of countries, ranked lists, clicks, site health, the
+   months since measuring began, and a CSV file for every list. It is under
+   **Analytics** in the admin's menu, with a seven-day panel on the admin's
+   home page, for **superusers only**: its permission
+   (`analytics.view_dashboard`) is given to no group.
 
 ## 5. Left out on purpose
 
@@ -491,18 +670,29 @@ Do not add these without asking:
 - The venue of a statement.
 - Version history on sources, speakers and topics.
 - Caddy, or any proxy, in the development setup.
+- Analytics beyond its first level: a consent banner, a cookie, a visitor's
+  location from the IP address, returning visitors and their paths through
+  the site (section 4b).
 
 ## 6. Parked and undecided
 
-- **Page addresses** wait for the front end. The owner chose an English slug
-  earlier, so `Entry.slug` stays. The address pattern is not decided.
-- **The bilingual page's layout** waits for the front end. The owner is making
-  a mock-up of it (19 November 2026). Layout ideas were discussed in chat;
-  nothing about them is decided.
+- **Page addresses** were decided on 29 November 2026 (section 4a).
+- **The bilingual page's layout** follows the owner's mock-up v4 (29 November
+  2026).
+- **The site's name** was decided on 29 November 2026: നുണയുഗം (Nunayugam).
 - **Hosting** is not decided. The recommendation given was one small VPS
   running Docker Compose.
 - **Cloudflare R2** is being considered for backup, storage or both.
-- **The site's name.**
+- **The share image** of the mock-up's "Link preview" board, and "Download
+  the image for this check", are parked (29 November 2026): drawing Malayalam
+  correctly in an image on the server needs text-shaping support that has
+  not been checked in the Docker image.
+- **Malayalam labels** still to be written by the owner: every `None` in
+  `website/labels.py`, the Malayalam ordinals except the third, and the six
+  month names marked "CHECK".
+- **Text still to be written** in the admin: [START MONTH] on the home page,
+  [WHO RUNS THIS SITE…] and [LICENCE] on "How we check", and the "About this
+  site" page.
 
 ## 7. Ask before each step
 
@@ -522,7 +712,9 @@ limit: ask about anything else that is unclear.
   1, 3, 4 and 16 to 20. The owner chose to have patch 6 built before patch 5
   was tested.
 
-**7. The Wayback job**
+**9. The Wayback job** (number 7 before the front end and analytics took
+numbers 7 and 8)
+- The worker it runs on was set up in patch 8 (section 4b, rule 7).
 - Where do the Internet Archive API keys come from, and who creates the account?
 - How often, and how many times, is a failed capture retried?
 - Should Django's own admin be added to show Django-Q2's task screens?
@@ -531,20 +723,29 @@ limit: ask about anything else that is unclear.
 - `status`, `job_id` and `error` are not on the source form yet. Show them,
   read-only, once the job exists?
 
-**8. API and downloads**
+**10. API and downloads**
 - The URL prefix and version, the page size, and which filters are offered.
 - The shape of the CSV files, given that an entry has many citations.
 - Are the download files built on request or regenerated on publish?
+- Then add the site's download links: "Download the data" in the footer,
+  "Download this list" on the statements list, and the home page's "Take the
+  whole list with you" card.
 
-**Open whenever the front end's addresses are decided**
-- Should slugs then be unique, and only among published entries?
+**Open since the front end's addresses were decided**
+- Should slugs be unique, and only among published entries? The addresses
+  decided on 29 November 2026 hold the ID, so nothing requires it; slugs
+  stay not unique until the owner decides.
 
-**9. Sample data**
+**11. Sample data**
 - Sample entries must be plainly fictional. Never attribute an invented
   statement to a real person or body. Confirm the approach with the owner.
 
-**10. Production**
+**12. Production**
 - Hosting, HTTPS, backups, and where stored files live.
+- The worker must run in production too, or the analytics' nightly job (and
+  the Wayback job) never runs.
+- Should the public site say what it measures (a short note, for example on
+  "About this site")? Nothing on the public site mentions analytics yet.
 - Stored files may be HTML (owner's decision), and an HTML file opened from
   the site's own address can run scripts there. How are stored files served
   safely: as downloads, or from a separate address?
@@ -649,6 +850,105 @@ Made while building patch 6, in the same way:
 - The speaker of a stored statement is protected from deletion like the
   actor, and so is a fact sheet that an action links to.
 
+Made while building patch 7 (the public site), in the same way:
+
+- **Name and address.** The wordmark and citations write the name in
+  Malayalam letters (the mock-up's default); the admin's name
+  (`WAGTAIL_SITE_NAME`) is "Nunayugam". `pyproject.toml` still says
+  `fact-tracker`. The footer and citations show the address the site is
+  served at, not a fixed domain.
+- **Citations** read: name, “title”, ID, "published" date, "updated" date
+  (when there are corrections), then the short address. The title's own full
+  stop is dropped; the words stay English for everyone.
+- **Forwards** to an entry's exact address are temporary (302), as slugs may
+  change again. An address without its last slash is first given one by
+  Django (301).
+- **What was done, in one line.** The action page's "did" panel and the
+  action cards use the first paragraph of the description. There is no
+  separate one-line field (ask the owner whether to add one).
+- **The home page.** The main pinned card shows the English quote (up to 40
+  words), the chart's squares and the verdict. Automatic picks (no pins,
+  "recent" lists) leave out withdrawn entries and are labelled "Latest" and
+  "Also new". The number of sources counts every source the published
+  entries cite; the words after it are editable. "4 sources, all saved"
+  becomes "4 sources, 2 saved" when not all have a saved copy.
+- **Sources.** Only saved copies with the status "ok" are linked. A stored
+  file shows its type and size (1 KB = 1024 bytes), named "saved video file"
+  for videos and "saved scan of the page" for newspaper clippings. "Each one
+  has a saved copy" is shown only when it is true. The statement's sources
+  are numbered from 1 and the record's continue after them. The site adds the
+  quotation marks around quotes and excerpts.
+- **"Watch it being said"** opens the first video among the statement's
+  sources, at the cited time on YouTube; "See the newspaper report" jumps to
+  the first news article or clipping on the page.
+- **The chart** draws one row up to 8 squares, two rows up to 20, then rows
+  of 10. On phones its squares sit under the verdict.
+- **Repeats.** "Said 3 times" counts the published sheets of a statement and
+  is shown on each of them. English ordinals are written to "tenth", then
+  "11th" and so on.
+- **Added beside the mock-up:** a "Then the government acted" section on a
+  fact sheet that published actions link to; the corrections section always
+  shows, with "No corrections so far" when empty; a "Withdrawn" mark on
+  cards; a site "not found" page; the search page; the words-vs-actions list
+  (laid out like the statements list, with the type of action on the left).
+- **"More on …"** under a fact sheet uses its first topic, under an action
+  all its topics; up to four cards, newest first. Topic names keep their
+  capitals ("More on Health"). "More from Minister A" shows when the speaker
+  has other statements.
+- **Lists** show 20 rows, and "Show more" 20 more, jumping to the first new
+  row. "Newest first" is the order of publication (the IDs). The numbers on
+  the rating buttons count the rows each would show with the other filters.
+  Search finds entries that hold every word typed, in the summaries, quotes,
+  translations, verdicts, speakers' and topics' names; a typed ID finds that
+  entry.
+- **Malayalam dates** are written "2026 നവംബർ 4". Six month names come from
+  the mock-up and six from Django's own Malayalam translation (marked
+  "CHECK" in `labels.py`).
+- **The language cookie** is `interface_language`, kept for a year.
+- **Link previews** use the entry's summary, its verdict (or quote) and its
+  cover image when it has one.
+- **Layout.** The header folds into a menu below 900 pixels wide; an entry's
+  columns stack, and the verdict moves up, below 720.
+- **Left out:** the mock-up's "fictional sample" bar, the download links
+  (until the API), and the "Take the whole list with you" card.
+- **The editable pages** are under Wagtail's own "Pages" menu item, not each
+  in the main menu as rule 12 says for models (ask the owner). "How we
+  check" keeps the mock-up's text, without its sentence about downloads,
+  which arrive with the API. The corrections page's introduction and the
+  "About this site" placeholder are new text.
+- Migration `website/0002` removes Wagtail's own "Welcome" page.
+
+Made while building patch 8 (analytics and the worker), in the same way:
+
+- **"Do all"** was read as: set up the worker and run analytics' own job
+  on it. The Wayback job is not built; it is still step 9, with its
+  questions (section 7).
+- **The site's language.** Each page view records the language the site's
+  words were shown in, and the dashboard lists it ("Site shown in"). Simple
+  Law stores its own but shows no list; the list was added for Nuna. Simple
+  Law's "Languages" list is called "Browser languages" here.
+- **Downloads** include stored files (a source's saved copy under
+  `/media/`), counted by file name, besides Wagtail's documents.
+- **Not counted:** the admin's preview of an entry, which draws the public
+  page.
+- **The menu item** "Analytics" sits at order 170, after Public IDs.
+- **Search terms** are not recorded (Simple Law left this to its blog step).
+- **The globe** keeps Simple Law's map: Natural Earth's India point of view,
+  simplified. Simple Law's notes record a law on maps of India (the
+  Criminal Law (Amendment) Act 1961, section 2(2)) and that whether a map on
+  an admin-only page conforms closely enough is the site owner's call. The
+  globe draws no city dots.
+- **Nothing is rolled up per interface language**: the months-long totals
+  are Simple Law's list.
+- **Settings.** `Q_WORKERS` (2) and `Q_SYNC` (off) in `.env`. The worker
+  stops a task after 60 seconds and retries it after 120, up to 3 times.
+- **The schedule** is created by a migration, so every environment has it
+  after `migrate`; a time changed later in the database is kept.
+- The worker's service builds the same image as `web`, from the same
+  `Dockerfile`; Docker's cache makes the second build immediate.
+- Django's own admin, where Django-Q2 shows its tasks and schedules, is
+  still not installed (asked under step 9).
+
 ## 9. Useful facts
 
 Checked on 15 November 2026. Check again before relying on them.
@@ -701,3 +1001,18 @@ Checked on 15 November 2026. Check again before relying on them.
 - An `InlinePanel` placed inside a folded `MultiFieldPanel` works in
   Wagtail 7.4: its rows can be added there (checked in a browser on
   19 November 2026).
+- Checked on 29 November 2026: topics on an entry (a
+  `ParentalManyToManyField`) are written to the database only when the entry
+  is saved; `topics.set()` alone keeps them in memory.
+- Wagtail's preview shows what was last posted to it: a test (or a browser)
+  must post the form before it can view the preview.
+- Django's own Malayalam month names use the older spelling with a joiner
+  (നവംബര്‍); the mock-up writes the modern letters (നവംബർ).
+- The mock-up's fonts are Google Fonts' own pieces. Newsreader's italic only
+  goes from weight 400 to 600.
+- Checked on 29 November 2026, Django-Q2 1.11.1: a daily schedule's next run
+  is the previous `next_run` plus one day. Moving `next_run` by hand
+  therefore moves the time of day for good.
+- `STATIC_URL` and `MEDIA_URL` are written without a leading slash
+  (`static/`, `media/`); Django adds the site's prefix when they are read, so
+  code sees `/static/` and `/media/`.

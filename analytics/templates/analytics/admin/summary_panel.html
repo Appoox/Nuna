@@ -1,0 +1,26 @@
+{% load wagtailadmin_tags analytics_admin %}
+{% comment %}
+The last seven days on the admin's home page (docs/spec.md, section 4b),
+for anyone who may see the analytics dashboard: in Nuna, superusers.
+Confirmed page views, as the dashboard counts by default.
+{% endcomment %}
+{% panel id="analytics-summary" heading="Analytics: last 7 days" classname="w-panel--dashboard" %}
+  <div class="analytics-summary">
+    {% for tile in tiles %}
+      <p class="analytics-summary__tile">
+        <span class="analytics-summary__label">{{ tile.label }}</span>
+        <strong class="analytics-summary__value">{{ tile.value|stat:tile.format }}</strong>
+        {% change tile.change %}
+      </p>
+    {% endfor %}
+    {% if pages %}
+      <div class="analytics-summary__pages">
+        <span class="analytics-summary__label">Most read</span>
+        <ol>
+          {% for row in pages %}<li>{{ row.label }} <span class="w-text-grey-400">({{ row.count|stat }})</span></li>{% endfor %}
+        </ol>
+      </div>
+    {% endif %}
+  </div>
+  <p><a class="button button-small button-secondary" href="{{ url }}">Open analytics</a></p>
+{% endpanel %}

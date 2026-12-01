@@ -1,0 +1,6 @@
+{% comment %}A list of terms and their meanings on a text page, in two columns.{% endcomment %}
+<dl class="b-terms">
+    {% for item in value %}
+        <div class="b-terms__item"><dt class="b-terms__term b-terms__term--{{ item.colour }}">{{ item.term }}</dt><dd>{{ item.meaning }}</dd></div>
+    {% endfor %}
+</dl>

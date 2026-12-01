@@ -1,0 +1,202 @@
+{% extends "wagtailadmin/base.html" %}
+{% load static wagtailadmin_tags analytics_admin %}
+{% comment %}
+The analytics dashboard (docs/spec.md, section 4b), at /admin/analytics/.
+
+Reading order, top to bottom: the filters that scope everything below;
+the headline numbers; the trend; where visitors are (the globe, with the
+Countries list as its table); what they use; what they clicked; how the
+server is doing; and the long-term totals. Every chart has its numbers as
+a table beside it, and every list is a table — nothing is only readable on
+hover.
+
+Taken from the Simple Law website's dashboard without its section on
+visitors who accepted analytics, its Cities list and its location credits:
+Nuna measures at the first level only, with no consent and no IP address.
+
+Chart.js (vendored, analytics/static/analytics/vendor/chartjs) draws the
+three charts from the JSON in `chart_data`; analytics/js/dashboard.js
+does the drawing. The globe is drawn by analytics/js/globe.js with d3-geo
+and topojson-client (vendored beside Chart.js) from the JSON in `globe`.
+{% endcomment %}
+
+{% block titletag %}Analytics{% endblock %}
+
+{% block extra_css %}
+  {{ block.super }}
+  <link rel="stylesheet" href="{% static 'analytics/css/dashboard.css' %}">
+{% endblock %}
+
+{% block content %}
+  {% include "wagtailadmin/shared/header.html" with title="Analytics" icon="table" only %}
+
+  <div class="nice-padding analytics-dashboard">
+
+    {# ── Filters: one row, above everything they scope ─────────────── #}
+    <form class="analytics-filters" method="get" action="">
+      <fieldset class="analytics-filters__group">
+        <legend class="w-sr-only">Period</legend>
+        {% for value, label in ranges %}
+          <label class="analytics-pill{% if filters.range == value %} is-active{% endif %}">
+            <input type="radio" name="range" value="{{ value }}"{% if filters.range == value %} checked{% endif %} data-autosubmit>
+            {{ label }}
+          </label>
+        {% endfor %}
+      </fieldset>
+
+      {% comment %}
+      The custom dates show once "Custom" is the period; choosing Custom
+      applies at once with the current period's dates filled in, ready to
+      change. A problem with them is described inside the fieldset and
+      tied to both fields.
+      {% endcomment %}
+      <fieldset class="analytics-filters__group analytics-filters__dates"{% if filters.range != "custom" %} data-custom-only{% endif %}>
+        <legend class="w-sr-only">Custom period</legend>
+        <label>From <input type="date" name="from" value="{{ filters.first_day|date:'Y-m-d' }}"{% if filters.errors %} aria-describedby="analytics-period-error"{% endif %}></label>
+        <label>To <input type="date" name="to" value="{{ filters.last_day|date:'Y-m-d' }}"{% if filters.errors %} aria-describedby="analytics-period-error"{% endif %}></label>
+        {% if filters.errors %}
+          <p class="help-block help-critical" id="analytics-period-error">{% for error in filters.errors %}{{ error }} {% endfor %}</p>
+        {% endif %}
+      </fieldset>
+
+      <fieldset class="analytics-filters__group">
+        <legend class="w-sr-only">What to count</legend>
+        <label class="analytics-pill{% if filters.mode == 'confirmed' %} is-active{% endif %}" title="Page views where the page script ran: browsers, very rarely bots">
+          <input type="radio" name="mode" value="confirmed"{% if filters.mode == 'confirmed' %} checked{% endif %} data-autosubmit>
+          Confirmed views
+        </label>
+        <label class="analytics-pill{% if filters.mode == 'all' %} is-active{% endif %}" title="Every page view served to something that did not say it was a crawler">
+          <input type="radio" name="mode" value="all"{% if filters.mode == 'all' %} checked{% endif %} data-autosubmit>
+          All browsers
+        </label>
+      </fieldset>
+
+      {# The drill-down filters, kept when the period changes. #}
+      {% for key, value in filters.drilldown_params %}
+        <input type="hidden" name="{{ key }}" value="{{ value }}">
+      {% endfor %}
+
+      <button type="submit" class="button button-small">Apply</button>
+    </form>
+
+    {% if filters.drilldown %}
+      <p class="analytics-chips">
+        Showing only:
+        {% for key, label, value in filters.drilldown %}
+          <a class="analytics-chip" href="{% drill filters key '' %}">{{ label }}: {{ value }} <span aria-hidden="true">×</span><span class="w-sr-only">(remove)</span></a>
+        {% endfor %}
+      </p>
+    {% endif %}
+
+    <p class="analytics-period">
+      {{ filters.first_day|date:"j M Y" }}{% if filters.last_day != filters.first_day %} – {{ filters.last_day|date:"j M Y" }}{% endif %}{% if filters.comparable %}, compared with {{ filters.comparison }}.{% else %}. No comparison: {{ filters.comparison }} are older than the 13 months detailed records are kept.{% endif %}
+      <span class="analytics-now">
+        Right now: <strong>{{ right_now.count|stat }}</strong> page view{{ right_now.count|pluralize }} in the last 5 minutes{% if right_now.pages %} —
+        {% for path, n in right_now.pages %}{{ path }} ({{ n }}){% if not forloop.last %}, {% endif %}{% endfor %}{% endif %}.
+      </span>
+    </p>
+
+    {# ── Headline numbers ──────────────────────────────────────────── #}
+    <div class="analytics-tiles">
+      {% for tile in headline %}
+        <div class="analytics-tile">
+          <p class="analytics-tile__label">{{ tile.label }}</p>
+          <p class="analytics-tile__value">{{ tile.value|stat:tile.format }}</p>
+          <p class="analytics-tile__delta">{% change tile.change %}{% if tile.previous is not None %} <span class="analytics-tile__previous">(was {{ tile.previous|stat:tile.format }})</span>{% endif %}</p>
+        </div>
+      {% endfor %}
+    </div>
+
+    {# ── Trend ─────────────────────────────────────────────────────── #}
+    <section class="analytics-section" aria-labelledby="trend-heading">
+      <h2 class="analytics-section__title" id="trend-heading">Page views and visits {% if filters.hourly %}by hour{% else %}by day{% endif %}</h2>
+      {% include "analytics/admin/includes/chart.html" with chart_id="analytics-trend" %}
+    </section>
+
+    {# ── Where visitors are: the globe, with its table beside it ───── #}
+    <section class="analytics-section analytics-places" aria-labelledby="places-heading">
+      <h2 class="analytics-section__title" id="places-heading">Where visitors are</h2>
+      <div class="analytics-places__layout">
+        {% include "analytics/admin/includes/globe.html" %}
+        <div class="analytics-places__lists">
+          {% for top in place_lists %}
+            {% include "analytics/admin/includes/top_list.html" with top=top filters=filters %}
+          {% endfor %}
+        </div>
+      </div>
+    </section>
+
+    {# ── Audience ──────────────────────────────────────────────────── #}
+    <section class="analytics-section" aria-labelledby="audience-heading">
+      <h2 class="analytics-section__title" id="audience-heading">Pages, sources and audience</h2>
+      <div class="analytics-grid">
+        {% for top in top_lists %}
+          {% include "analytics/admin/includes/top_list.html" with top=top filters=filters %}
+        {% endfor %}
+      </div>
+    </section>
+
+    {# ── Clicks ────────────────────────────────────────────────────── #}
+    <section class="analytics-section" aria-labelledby="clicks-heading">
+      <h2 class="analytics-section__title" id="clicks-heading">What visitors clicked</h2>
+      <div class="analytics-grid">
+        {% for top in click_lists %}
+          {% include "analytics/admin/includes/top_list.html" with top=top filters=filters %}
+        {% endfor %}
+      </div>
+    </section>
+
+    {# ── Site health ───────────────────────────────────────────────── #}
+    <section class="analytics-section" aria-labelledby="health-heading">
+      <h2 class="analytics-section__title" id="health-heading">Site health</h2>
+      <p class="analytics-section__note">Every request the site answered, crawlers included; not limited to confirmed views.</p>
+      <div class="analytics-tiles">
+        <div class="analytics-tile"><p class="analytics-tile__label">Requests</p><p class="analytics-tile__value">{{ health.numbers.requests|stat }}</p></div>
+        <div class="analytics-tile"><p class="analytics-tile__label">From crawlers</p><p class="analytics-tile__value">{{ health.numbers.crawler|stat }}</p></div>
+        <div class="analytics-tile"><p class="analytics-tile__label">Not found (404)</p><p class="analytics-tile__value">{{ health.numbers.not_found|stat }}</p></div>
+        <div class="analytics-tile"><p class="analytics-tile__label">Server errors</p><p class="analytics-tile__value">{{ health.numbers.errors|stat }}</p></div>
+        <div class="analytics-tile"><p class="analytics-tile__label">Median response</p><p class="analytics-tile__value">{% if health.numbers.median is not None %}{{ health.numbers.median|stat }} ms{% else %}—{% endif %}</p></div>
+        <div class="analytics-tile"><p class="analytics-tile__label">Slowest 5%</p><p class="analytics-tile__value">{% if health.numbers.p95 is not None %}{{ health.numbers.p95|stat }} ms{% else %}—{% endif %}</p></div>
+      </div>
+      <h3 class="analytics-section__subtitle">Response time {% if filters.hourly %}by hour{% else %}by day{% endif %}</h3>
+      {% include "analytics/admin/includes/chart.html" with chart_id="analytics-timing" %}
+      <div class="analytics-grid">
+        {% for top in health.lists %}
+          {% include "analytics/admin/includes/top_list.html" with top=top filters=filters %}
+        {% endfor %}
+      </div>
+    </section>
+
+    {# ── Long term ─────────────────────────────────────────────────── #}
+    <section class="analytics-section" aria-labelledby="long-heading">
+      <h2 class="analytics-section__title" id="long-heading">By month, since measuring began</h2>
+      <p class="analytics-section__note">From the nightly totals, which are kept after the detailed records are deleted at 13 months. The filters above do not apply here, except what is counted.</p>
+      {% if has_long_term %}
+        {% include "analytics/admin/includes/chart.html" with chart_id="analytics-long-term" %}
+      {% else %}
+        <p class="analytics-card__empty">The first totals are written tonight.</p>
+      {% endif %}
+    </section>
+
+    <footer class="analytics-footer">
+      <p>
+        A visitor's country is worked out from their browser's time zone; the
+        IP address is never read, and no cookie is set.
+        Logged-in users, the admin and previews are never counted.
+      </p>
+    </footer>
+  </div>
+{% endblock %}
+
+{% block extra_js %}
+  {{ block.super }}
+  {{ chart_data|json_script:"analytics-chart-data" }}
+  <script src="{% static 'analytics/vendor/chartjs/chart.umd.min.js' %}"></script>
+  <script src="{% static 'analytics/js/dashboard.js' %}"></script>
+  {# The globe. d3-array before d3-geo, which needs it. #}
+  {{ globe|json_script:"analytics-globe-data" }}
+  <script src="{% static 'analytics/vendor/d3-array/d3-array.min.js' %}"></script>
+  <script src="{% static 'analytics/vendor/d3-geo/d3-geo.min.js' %}"></script>
+  <script src="{% static 'analytics/vendor/topojson-client/topojson-client.min.js' %}"></script>
+  <script src="{% static 'analytics/js/globe.js' %}"></script>
+{% endblock %}

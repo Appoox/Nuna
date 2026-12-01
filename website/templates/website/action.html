@@ -1,0 +1,145 @@
+{% extends "website/base.html" %}
+{% comment %}
+    The page of one action, as in the mock-up's "Words vs actions" page:
+    what was said beside what was done, the days between them, what was
+    done in full, why it matters, corrections and the citation.
+
+    `object` is the action and `entry` a website.entry_pages.ActionPage.
+    The same template is the admin's preview of an action. The "did" panel's
+    large line is the first paragraph of the action's description.
+{% endcomment %}
+{% load website wagtailcore_tags %}
+
+{% block title %}{{ entry.share_title }}{% endblock %}
+{% block description %}<meta name="description" content="{{ entry.share_description|truncatechars:300 }}">{% endblock %}
+{% block canonical %}{% if entry.url %}<link rel="canonical" href="{{ entry.url }}"><meta property="og:url" content="{{ entry.url }}">{% endif %}{% endblock %}
+{% block share_type %}article{% endblock %}
+{% block share_title %}{{ entry.share_title }}{% endblock %}
+{% block share_extra %}<meta property="og:description" content="{{ entry.share_description|truncatechars:300 }}">{% if entry.share_image %}<meta property="og:image" content="{{ entry.share_image }}">{% endif %}{% endblock %}
+{% block share_card %}{% if entry.share_image %}summary_large_image{% else %}summary{% endif %}{% endblock %}
+{% block main_class %}wrap entry entry--action{% endblock %}
+
+{% block content %}
+    {% if entry.preview %}{% t "preview_notice" as l %}<p class="preview-note" lang="{{ l.lang }}">{{ l }}</p>{% endif %}
+
+    {# --- The title block --------------------------------------------------- #}
+    <section class="entry-head entry-head--action">
+        <nav class="crumbs" aria-label="{% t 'breadcrumb' %}">
+            {% t "words_vs_actions" as l %}<a href="{% url 'website:actions' %}" lang="{{ l.lang }}">{{ l }}</a>
+            {% if entry.topics %}<span aria-hidden="true">/</span><a href="{% url 'website:actions' %}?topic={{ entry.topics.0.pk }}">{{ entry.topics.0|topic_name:ui_lang }}</a>{% endif %}
+            <span aria-hidden="true">/</span><span class="num">{% if entry.id %}{{ entry.id }}{% else %}{% t "draft_no_id" %}{% endif %}</span>
+        </nav>
+
+        {% if entry.withdrawn %}{% include "website/includes/withdrawn_notice.html" with item=object %}{% endif %}
+
+        <div class="entry-head__rating">
+            <span class="chip chip--action chip--large"><span lang="en">{% t "words_vs_actions" in_language="en" %}</span> · <span lang="ml">{% t "words_vs_actions" in_language="ml" %}</span></span>
+            {% with key="type_"|add:entry.action_type %}{% t key as l %}{% t_alt key as l2 %}<span class="pill-tag pill-tag--large"><span lang="{{ l.lang }}">{{ l }}</span>{% if l2 %} · <span lang="{{ l2.lang }}">{{ l2 }}</span>{% endif %}</span>{% endwith %}
+        </div>
+
+        <div class="pair">
+            {% if object.title_en %}<h1 class="entry-title" lang="en">{{ object.title_en }}</h1>{% endif %}
+            {% if object.title_ml %}{% if object.title_en %}<p class="entry-title entry-title--ml" lang="ml">{{ object.title_ml }}</p>{% else %}<h1 class="entry-title entry-title--ml" lang="ml">{{ object.title_ml }}</h1>{% endif %}{% endif %}
+        </div>
+
+        <div class="meta-row">
+            {% if entry.id %}<span class="meta-row__id num">{{ entry.id }}</span>{% endif %}
+            {% if entry.published %}{% t "published_on" date=entry.published as l %}<span lang="{{ l.lang }}">{{ l }}</span>{% endif %}
+            {% if entry.updated %}<span>{% t "updated_on" date=entry.updated as l %}<span lang="{{ l.lang }}">{{ l }}</span> · {% t "see_what_changed" as l %}<a href="#corrections" lang="{{ l.lang }}">{{ l }}</a></span>{% endif %}
+            {% if entry.topics %}<span>{% for topic in entry.topics %}{{ topic|topic_name:ui_lang }}{% if not forloop.last %} · {% endif %}{% endfor %}</span>{% endif %}
+        </div>
+    </section>
+
+    {# --- Said, beside did ---------------------------------------------------- #}
+    <section class="said-did" aria-label="{% t 'what_was_said' %} / {% t 'what_was_done' %}">
+        <div class="said-did__panels">
+            <div class="said-did__said">
+                <span class="panel-kicker">{% if entry.said %}{% t "said_on" date=entry.said as k %}{% else %}{% t "said" as k %}{% endif %}<span lang="{{ k.lang }}">{{ k }}</span>{% if k.lang == "en" %} · <span lang="ml">{% t "said" in_language="ml" %}</span>{% endif %}</span>
+                {% with quote=entry.quote %}
+                    {% if quote.original %}<blockquote class="quote quote--original"{% if quote.language == "ml" or quote.language == "en" %} lang="{{ quote.language }}"{% endif %}>“{{ quote.original|linebreaksbr }}”</blockquote>{% endif %}
+                    {% if quote.translation %}<blockquote class="quote quote--translation"{% if quote.language == "ml" %} lang="en"{% elif quote.language == "en" %} lang="ml"{% endif %}>“{{ quote.translation|linebreaksbr }}”</blockquote>{% endif %}
+                    <span class="attribution" lang="en">{% if entry.card.said_by %}<strong>{{ entry.card.said_by|speaker:"en" }}</strong>{% endif %}{% if entry.said_title_en %}, {{ entry.said_title_en }}{% endif %}{% if quote.is_translated_from %} · {% t "translated_from" in_language="en" language_name=quote.language_name %}{% endif %}</span>
+                {% endwith %}
+                {% if entry.linked_sheet %}{% t "see_the_check" id=entry.linked_sheet.display_id as l %}<a class="said-did__link" href="{{ entry.linked_sheet|entry_url }}" lang="{{ l.lang }}">{{ l }}</a>{% endif %}
+                {% if entry.said_citations %}
+                    <div class="said-did__sources">
+                        {% if entry.said_citations|length == 1 %}{% t "source_for_said" as h %}{% t_alt "source_for_said" as h2 %}{% else %}{% t "sources_for_said" as h %}{% t_alt "sources_for_said" as h2 %}{% endif %}
+                        <span class="panel-kicker panel-kicker--small"><span lang="{{ h.lang }}">{{ h }}</span>{% if h2 %} · <span lang="{{ h2.lang }}">{{ h2 }}</span>{% endif %}</span>
+                        <ol class="source-list">{% for c in entry.said_citations %}{% include "website/includes/source_card.html" with mini=True %}{% endfor %}</ol>
+                    </div>
+                {% endif %}
+            </div>
+            <div class="said-did__did">
+                <span class="panel-kicker panel-kicker--did">{% if entry.acted %}{% t "did_on" date=entry.acted as k %}{% else %}{% t "did" as k %}{% endif %}<span lang="{{ k.lang }}">{{ k }}</span>{% if k.lang == "en" %} · <span lang="ml">{% t "did" in_language="ml" %}</span>{% endif %}</span>
+                {% if entry.did_en %}<p class="did-line" lang="en">{{ entry.did_en }}</p>{% endif %}
+                {% if entry.did_ml %}<p class="did-line did-line--ml" lang="ml">{{ entry.did_ml }}</p>{% endif %}
+                <span class="attribution">{% if object.actor %}<strong>{{ object.actor|speaker:ui_lang }}</strong> · {% endif %}{% with key="type_"|add:entry.action_type %}{% t key as l %}<span lang="{{ l.lang }}">{{ l }}</span>{% endwith %}</span>
+                {% if entry.done_citations %}
+                    <div class="said-did__sources said-did__sources--dark">
+                        {% if entry.done_citations|length == 1 %}{% t "source_for_done" as h %}{% t_alt "source_for_done" as h2 %}{% else %}{% t "sources_for_done" as h %}{% t_alt "sources_for_done" as h2 %}{% endif %}
+                        <span class="panel-kicker panel-kicker--small"><span lang="{{ h.lang }}">{{ h }}</span>{% if h2 %} · <span lang="{{ h2.lang }}">{{ h2 }}</span>{% endif %}</span>
+                        <ol class="source-list">{% for c in entry.done_citations %}{% include "website/includes/source_card.html" with mini=True %}{% endfor %}</ol>
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+
+        {# The days between, when both dates are known to the day. #}
+        {% if entry.timeline %}
+            <div class="timeline">
+                <div class="timeline__head">
+                    {% with key="days_between_"|add:entry.action_type %}
+                        {% t key count=entry.days as l %}<span class="timeline__title" lang="{{ l.lang }}">{{ l }}</span>
+                        {% t_alt key count=entry.days as l2 %}{% if l2 %}<span class="timeline__alt" lang="{{ l2.lang }}">{{ l2 }}</span>{% endif %}
+                    {% endwith %}
+                </div>
+                <div class="timeline__line" aria-hidden="true"><span class="timeline__start"></span><span class="timeline__end"></span></div>
+                <div class="timeline__marks" aria-hidden="true">
+                    <span class="timeline__mark timeline__mark--start">{% date entry.timeline.start "day_month" %}</span>
+                    {% for mark in entry.timeline.marks %}<span class="timeline__mark" style="left: {{ mark.left }}%">{{ mark.text }}</span>{% endfor %}
+                    <span class="timeline__mark timeline__mark--end">{% date entry.timeline.end "day_month" %}</span>
+                </div>
+            </div>
+        {% endif %}
+    </section>
+
+    {# --- What was done, in full ----------------------------------------------- #}
+    {% if object.description_en or object.description_ml %}
+        <section class="entry-section">
+            {% include "website/includes/side_label.html" with key="what_was_done" %}
+            <div class="entry-section__body">
+                <div class="pair">
+                    {% if object.description_en %}<div class="prose" lang="en">{{ object.description_en|richtext }}</div>{% endif %}
+                    {% if object.description_ml %}<div class="prose prose--ml" lang="ml">{{ object.description_ml|richtext }}</div>{% endif %}
+                </div>
+            </div>
+        </section>
+    {% endif %}
+
+    {# --- Why it matters ----------------------------------------------------- #}
+    {% if object.significance_en or object.significance_ml %}
+        <section class="entry-section">
+            {% include "website/includes/side_label.html" with key="why_it_matters" %}
+            <div class="entry-section__body">
+                <div class="pair">
+                    {% if object.significance_en %}<div class="prose" lang="en">{{ object.significance_en|richtext }}</div>{% endif %}
+                    {% if object.significance_ml %}<div class="prose prose--ml" lang="ml">{{ object.significance_ml|richtext }}</div>{% endif %}
+                </div>
+            </div>
+        </section>
+    {% endif %}
+
+    {# --- Corrections, and the citation beside them --------------------------- #}
+    <section class="entry-section" id="corrections">
+        {% include "website/includes/side_label.html" with key="corrections" %}
+        {% include "website/includes/corrections_list.html" with corrections=entry.corrections %}
+    </section>
+    <section class="entry-section entry-section--last">
+        {% include "website/includes/side_label.html" with key="cite_or_share" %}
+        {% include "website/includes/cite_share.html" %}
+    </section>
+{% endblock %}
+
+{% block after_main %}
+    {% include "website/includes/related_action.html" %}
+{% endblock %}

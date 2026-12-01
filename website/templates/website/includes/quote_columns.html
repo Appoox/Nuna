@@ -1,0 +1,26 @@
+{% comment %}
+    A quote in two columns, English on the left and Malayalam on the right:
+    the exact words in the column of their language, the translation in the
+    other. Under each, who said it, their title then, and when, written in
+    that column's language.
+
+    Given: quote (presenters.QuoteView), speaker, title_en, title_ml and said
+    (a PartialDate). The speaker's name links to the list of their statements.
+{% endcomment %}{% load website %}
+<div class="pair quote-columns">
+    {% if quote.left_text %}
+        <div class="quote-column">
+            <span class="small-kicker">{% if quote.left_is_original %}{% t "original_language" in_language="en" language_name=quote.language_name %}{% else %}{% t "translation_from" in_language="en" language_name=quote.language_name %}{% endif %}</span>
+            <blockquote class="quote quote--en"{% if quote.left_lang %} lang="{{ quote.left_lang }}"{% endif %}>“{{ quote.left_text|linebreaksbr }}”</blockquote>
+            <p class="attribution" lang="en">{% if speaker %}<a href="{% url 'website:statements' %}?speaker={{ speaker.pk }}">{{ speaker|speaker:"en" }}</a>{% endif %}{% if title_en %}, {{ title_en }}{% endif %}{% if said %} · {% date said %}{% endif %}</p>
+        </div>
+    {% endif %}
+    {% if quote.right_text %}
+        <div class="quote-column">
+            {% if quote.right_is_original %}{% t "original_ml" in_language="ml" as k %}{% elif quote.right_lang == "ml" %}{% t "translation_from" in_language="ml" language_name=quote.language_name as k %}{% else %}{% t "translation" in_language="ml" as k %}{% endif %}
+            <span class="small-kicker" lang="{{ k.lang }}">{{ k }}</span>
+            <blockquote class="quote quote--ml"{% if quote.right_lang %} lang="{{ quote.right_lang }}"{% endif %}>“{{ quote.right_text|linebreaksbr }}”</blockquote>
+            <p class="attribution" lang="ml">{% if speaker %}{{ speaker|speaker:"ml" }}{% endif %}{% if title_ml %}, {{ title_ml }}{% endif %}{% if said %} · {% date said "long" "ml" %}{% endif %}</p>
+        </div>
+    {% endif %}
+</div>

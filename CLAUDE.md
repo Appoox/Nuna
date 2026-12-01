@@ -9,12 +9,20 @@ undecided, and what must be asked before each remaining step.
 
 ## The project
 
-- Backend for a fact-check tracker: statements by the current Kerala
-  government that are false, misleading or unsupported, the evidence for each,
-  and government actions that contradict a statement. A personal project.
-- Working title "Fact tracker". The site has no name yet. Never invent one.
-- The front end is on hold. Build the backend only: models, Wagtail admin,
-  background worker, API. No public pages and no public addresses.
+- A fact-check tracker: statements by the current Kerala government that are
+  false, misleading or unsupported, the evidence for each, and government
+  actions that contradict a statement. A personal project.
+- The site's name is നുണയുഗം (Nunayugam), decided on 29 November 2026. The
+  site writes it in Malayalam letters (`website/labels.py`). Invent no other
+  names.
+- The public front end follows the owner's mock-up (v4). It was built in
+  patch 0007 as the `website` app, on the owner's request of 29 November
+  2026.
+- The site's own analytics, taken from the Simple Law website at its first
+  level only (no consent banner, no cookie, the IP address never read), and
+  the Django-Q2 worker came in patch 0008 as the `analytics` app, on the
+  owner's request of 29 November 2026. The rest of the plan (Wayback job,
+  API, sample data, production) follows.
 
 ## Working rules (the owner's standing decisions)
 
@@ -97,7 +105,9 @@ docker compose build                                     # after dependency chan
 docker compose run --rm web python manage.py migrate     # apply migrations
 docker compose run --rm web python manage.py test        # run the tests
 docker compose run --rm web python manage.py makemigrations --check --dry-run
-docker compose up                                        # http://localhost:8000/admin/
+docker compose up                                        # http://localhost:8000/admin/, and the worker
+docker compose logs -f worker                            # the background worker's output
+docker compose run --rm web python manage.py analytics_nightly   # analytics' nightly job, by hand
 ```
 
 Dependencies are managed with uv: edit `pyproject.toml`, run `uv lock`,
@@ -133,10 +143,15 @@ EOF
 docker build -t session-python-ca:3.13-slim "$S"
 
 # 3. Build the project's unchanged Dockerfile on that base image, through a
-#    Compose override that also stays outside the repository.
+#    Compose override that also stays outside the repository. Both services
+#    that build the image, `web` and the worker, need it.
 cat > "$S/compose.yaml" <<'EOF'
 services:
   web:
+    build:
+      additional_contexts:
+        - python:3.13-slim=docker-image://session-python-ca:3.13-slim
+  worker:
     build:
       additional_contexts:
         - python:3.13-slim=docker-image://session-python-ca:3.13-slim
@@ -153,13 +168,25 @@ the two `-f` options again whenever the image has to be rebuilt.
 - Python 3.13, Django 5.2 LTS, Wagtail 7.4 LTS, PostgreSQL 18.
 - uv with `pyproject.toml` and `uv.lock`.
 - One settings file, `config/settings.py`, driven by environment variables.
-- Three apps beside `config`: `entries`, `evidence`, `api`.
-- Django-Q2 for the background worker, with its queue in PostgreSQL.
+- Apps beside `config`: `entries`, `evidence`, `website` (the public site,
+  added on 29 November 2026), `analytics` (added the same day) and `api`
+  (still to come).
+- Django-Q2 for the background worker, with its queue in PostgreSQL. It runs
+  as the `worker` service in `compose.yaml` (set up in patch 0008); its
+  schedules are created by migrations.
 - Django REST Framework for the read-only API.
 - Tests use Django's own test runner.
 - Uploaded files stay on the server's disk for now.
 - `evidence` imports from `entries` (its citations will point at fact sheets
   and actions). `entries` never imports from `evidence`.
+- `website` imports from both; neither imports from it. The admin's preview
+  of an entry finds its public page through `entries/previews.py`, where the
+  website registers it at start-up.
+- `analytics` imports from none of the other apps. The website's base
+  template loads its tag (`{% analytics_script language=ui_lang %}`).
+- The public site is Django templates drawn on the server, one hand-written
+  CSS file and a little plain JavaScript, with no build step and no npm. Its
+  fonts are served from the site itself (decided 29 November 2026).
 
 ## Conventions already in the code
 
@@ -168,7 +195,8 @@ the two `-f` options again whenever the image has to be rebuilt.
 - Wagtail admin screens are `SnippetViewSet` classes in `<app>/wagtail_hooks.py`
   with `add_to_admin_menu = True`. Every model gets its own main-menu item.
   Menu order: Fact sheets 110, Actions 120, Sources 130, Speakers 140, Topics 150,
-  Public IDs 160 (a Wagtail setting, moved from the Settings menu).
+  Public IDs 160 (a Wagtail setting, moved from the Settings menu),
+  Analytics 170 (the dashboard, not a model).
 - Bilingual text is a pair of fields, `<name>_en` and `<name>_ml`.
   `entries.models.lookups.BilingualName` shows the pattern for names.
 - Tests live in `<app>/tests/test_*.py`. Admin screens are tested through the
@@ -197,6 +225,27 @@ the two `-f` options again whenever the image has to be rebuilt.
   `entries/protection.py`, the model and the admin hooks.
 - Tests that need both apps, such as fact sheets with their citations, live
   in `evidence/tests/`.
+- Public site (`website`): the pages of entries, the lists, search and the
+  language switch are Django views (`website/views.py`, addresses in
+  `website/urls.py`). What a page shows is worked out in Python
+  (`entry_pages.py`, `presenters.py`, `home.py`, `queries.py`), so the
+  templates stay simple. The home page, "How we check", "About this site"
+  and "Corrections" are Wagtail pages (`website/models/pages.py`), created
+  with their text by migration `website/0002`.
+- Every word of the public interface is in `website/labels.py`, as
+  (English, Malayalam). Malayalam the owner has not supplied stays `None`
+  and English is shown instead: never write Malayalam for it. Templates use
+  `{% t "key" %}` (see `website/templatetags/website.py`).
+- The admin's preview of a fact sheet or an action opens on the public page;
+  its "Plain record" view is the older plain preview (`?mode=plain`).
+- Website tests make their entries with `website/tests/utils.py`.
+- Analytics (`analytics`): a public page is counted when its template renders
+  `{% analytics_script %}`, which `website/base.html` does for every page.
+  The app never reads the IP address (a test fails if its code names the
+  headers that carry it) and sets no cookie. Its dashboard is for superusers
+  only. `analytics/README.md` says what was taken from Simple Law and what was
+  left out; "Dnnn" numbers in its CSS, JavaScript and README files are Simple
+  Law's decisions, not Nuna's.
 
 ## Build plan
 
@@ -209,11 +258,18 @@ Delivered so far:
 - `0005` fact sheets with their citations and corrections, public IDs, and
   covers on fact sheets, sources, speakers and topics
 - `0006` actions with their citations, corrections and cover
+- `0007` the public website (front end) from the mock-up, the site's name,
+  and the chart on fact sheets
+- `0008` analytics (Simple Law's, first level only) and the Django-Q2 worker
 
 Remaining, in this order. Each is one patch. Ask the questions listed for the
 step in `docs/spec.md` before building it.
 
-7. The Wayback capture job (Django-Q2)
-8. The public API and bulk downloads (`api` app)
-9. Sample data
-10. Production setup, with separate instructions for development and production
+9. The Wayback capture job (on the worker set up in 0008)
+10. The public API and bulk downloads (`api` app); then the site's download
+    links ("Download the data", "Download this list") can be added
+11. Sample data
+12. Production setup, with separate instructions for development and production
+
+(The front end took number 7 and analytics number 8, so the later steps
+moved up by two.)

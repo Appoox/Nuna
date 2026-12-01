@@ -1,0 +1,77 @@
+{% load analytics_admin %}
+{% comment %}
+The globe on the analytics dashboard (from the Simple Law website's
+dashboard; docs/spec.md, section 4b): server-rendered furniture
+that analytics/js/globe.js brings to life. Everything the script draws
+comes from the JSON in `globe` (json_script "analytics-globe-data"); this
+template renders only what must exist before it runs — the controls, the
+legend and the notes — so none of it depends on the script to be read.
+
+The Countries list beside it is the globe's table: every number on the
+globe is in it, as for every chart on this page.
+
+Hooks the script relies on (keep them when changing the markup):
+
+  [data-globe]          the figure; data-globe-ready, and data-globe-current
+                        (the view shown, globe | flat), are the script's
+                        to set
+  [data-globe-view]     the "Globe" / "Flat map" pair, value globe | flat,
+                        each with aria-pressed
+  [data-globe-rotate]   "Rotate", rendered hidden: the script reveals it
+                        unless the visitor prefers reduced motion
+  [data-globe-reset]    "Reset view"
+  [data-globe-stage]    where the SVG goes; named by the caption and
+                        described by the instruction under it
+  [data-globe-tooltip]  the tooltip, empty and hidden until used
+  [data-globe-bin]      each colour class in the legend, 0–4, plus "none"
+                        (no views)
+
+Notes are text, not script output: how many page views have no country
+(and so are not on the map), and how many come from a country code the map
+has no shape for, so no view leaves the map unsaid.
+
+Simple Law's globe also draws city dots for visitors who consented, from
+their IP address; Nuna never reads it, so the legend has no city entry and
+the script is given no cities.
+
+The toolbar and the help line are rendered hidden and shown by the
+script once the map is drawn: without it they would be controls for a
+map that is not there. The stage is sized by the CSS only once the
+script marks the figure (data-globe-current), for the same reason.
+{% endcomment %}
+<figure class="analytics-globe" data-globe aria-labelledby="analytics-globe-title">
+  <div class="analytics-globe__toolbar" hidden>
+    <div class="analytics-globe__views" role="group" aria-label="Map view">
+      <button type="button" class="button button-small button-secondary analytics-globe__view" data-globe-view="globe" aria-pressed="true">Globe</button>
+      <button type="button" class="button button-small button-secondary analytics-globe__view" data-globe-view="flat" aria-pressed="false">Flat map</button>
+    </div>
+    <button type="button" class="button button-small button-secondary analytics-globe__rotate" data-globe-rotate aria-pressed="false" hidden>Rotate</button>
+    <button type="button" class="button button-small button-secondary analytics-globe__reset" data-globe-reset>Reset view</button>
+  </div>
+
+  <div class="analytics-globe__stage" id="analytics-globe-stage" data-globe-stage role="group" aria-labelledby="analytics-globe-title" aria-describedby="analytics-globe-help"></div>
+  <p class="analytics-globe__help" id="analytics-globe-help" hidden>Drag or use the arrow keys to turn the globe.</p>
+  <div class="analytics-globe__tooltip" id="analytics-globe-tooltip" data-globe-tooltip hidden></div>
+
+  <figcaption class="analytics-globe__caption">
+    <span class="w-sr-only" id="analytics-globe-title">Page views by country, on a globe. The same numbers are in the Countries list beside it.</span>
+    <div class="analytics-globe__legend">
+      <p class="analytics-globe__legend-title">Share of all page views</p>
+      <ul class="analytics-globe__classes">
+        {% for label in globe_classes %}
+          <li class="analytics-globe__class" data-globe-bin="{{ forloop.counter0 }}"><span class="analytics-globe__swatch" aria-hidden="true"></span>{{ label }}</li>
+        {% endfor %}
+        <li class="analytics-globe__class" data-globe-bin="none"><span class="analytics-globe__swatch" aria-hidden="true"></span>No views</li>
+      </ul>
+    </div>
+    <ul class="analytics-globe__notes">
+      <li>Boundaries: Natural Earth (India view)</li>
+      {% if globe.noCountry %}
+        <li>{{ globe.noCountry|stat }} page view{{ globe.noCountry|pluralize }} with no country {{ globe.noCountry|pluralize:"is,are" }} not on the map.</li>
+      {% endif %}
+      {% if globe.offMap %}
+        <li>{{ globe.offMap|stat }} page view{{ globe.offMap|pluralize }} from {{ globe.offMapCodes|join:", " }} {{ globe.offMap|pluralize:"is,are" }} not on the map, which has no shape for {{ globe.offMapCodes|length|pluralize:"that code,those codes" }}.</li>
+      {% endif %}
+    </ul>
+  </figcaption>
+</figure>

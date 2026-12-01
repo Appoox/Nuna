@@ -1,0 +1,76 @@
+{% load analytics_admin %}
+{% comment %}
+One ranked list on the dashboard. A real table — it is the "table view"
+the chart guidance asks for, and a screen reader reads it as one — with a
+bar in each row drawn in CSS (one colour: one series, ranked by length).
+
+A row whose list can drill down links to the dashboard filtered by it.
+Labels are text from visitors' requests (paths, domains): the template
+engine escapes them, and nothing here marks them safe.
+
+A list with `shown` set (Countries) has every row in the page: rows
+past `shown` are marked data-extra, and a "Show all" button, rendered
+hidden, is for the dashboard's script to reveal once it has hidden those
+rows — so without the script nothing is out of reach. A list with
+`row_data` gives each row a data-<row_data> attribute holding its key
+(data-country="IN"), which is how the globe finds a country's row.
+
+A row with `selected` set (the Countries list under ?country=, which
+lists every country all the same, as Simple Law decided) is the one
+the dashboard is drilled down to, and is marked: is-selected on the row
+for the eye (a thicker bar of ink and bold text, like the globe's ring
+round the selected country, and a "Selected" tag), and aria-current on
+its link for assistive technology, which reads the state with the
+link's name — so the tag itself is hidden from it, not read twice.
+That row is never marked data-extra, so it is in view even when it
+ranks past the first ten; "Show all" still reveals the rows between.
+{% endcomment %}
+<section class="analytics-card" aria-labelledby="list-{{ top.slug }}">
+  <header class="analytics-card__header">
+    <h3 class="analytics-card__title" id="list-{{ top.slug }}">{{ top.title }}</h3>
+    {% if top.rows %}
+      <a class="analytics-card__export" href="{% export_url filters top.slug %}">CSV<span class="w-sr-only"> of {{ top.title }}</span></a>
+    {% endif %}
+  </header>
+  {% if top.note %}<p class="analytics-card__note">{{ top.note }}</p>{% endif %}
+  {% if top.rows %}
+    <table class="analytics-list" id="list-{{ top.slug }}-table">
+      <thead class="w-sr-only">
+        <tr><th scope="col">{{ top.column }}</th><th scope="col">{% if top.rows.0.unit %}{{ top.rows.0.unit }}{% else %}Count{% endif %}</th></tr>
+      </thead>
+      <tbody>
+        {% for row in top.rows %}
+          <tr{% if top.row_data %} data-{{ top.row_data }}="{{ row.key }}"{% endif %}{% if top.shown and forloop.counter > top.shown and not row.selected %} data-extra{% endif %}{% if row.selected %} class="is-selected"{% endif %}>
+            <th scope="row" class="analytics-list__label">
+              {% if row.share %}
+                <span class="analytics-list__bar" style="--share: {{ row.share }}%" aria-hidden="true"></span>
+              {% endif %}
+              <span class="analytics-list__text">
+                {% if top.drill %}
+                  {% if row.selected %}
+                    <a href="{% drill filters top.drill row.key %}" title="The dashboard is showing only this" aria-current="true">{{ row.label }}</a>
+                  {% else %}
+                    <a href="{% drill filters top.drill row.key %}" title="Show only this">{{ row.label }}</a>
+                  {% endif %}
+                {% else %}
+                  {{ row.label }}
+                {% endif %}
+                {% if row.ai %}<span class="analytics-tag">AI</span>{% endif %}
+                {% if row.selected %}<span class="analytics-tag analytics-tag--selected" aria-hidden="true">Selected</span>{% endif %}
+              </span>
+            </th>
+            <td class="analytics-list__count">
+              {{ row.count|stat }}{% if row.unit %} ms{% endif %}
+              {% if row.share and not row.unit %}<span class="analytics-list__share">{{ row.share }}%</span>{% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% if top.shown and top.rows|length > top.shown %}
+      <button type="button" class="button button-small button-secondary analytics-card__more" data-show-all aria-controls="list-{{ top.slug }}-table" hidden>Show all {{ top.rows|length }} {{ top.title|lower }}</button>
+    {% endif %}
+  {% else %}
+    <p class="analytics-card__empty">Nothing in this period.</p>
+  {% endif %}
+</section>

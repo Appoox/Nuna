@@ -1,14 +1,19 @@
-# Fact tracker (working title)
+# നുണയുഗം (Nunayugam)
 
-Backend for a tracker of false, misleading and unsupported statements by a
-government, with the evidence behind each one. Built with Django 5.2 and
-Wagtail 7.4 on PostgreSQL 18. The site does not have a name yet.
+A tracker of false, misleading and unsupported statements by a government,
+with the evidence behind each one, in English and Malayalam. Built with
+Django 5.2 and Wagtail 7.4 on PostgreSQL 18.
 
 So far it holds the project scaffold, the first two lists (speakers and
-topics), sources with their saved copies, and fact sheets and actions with
-their citations, corrections and public IDs. Fact sheets, actions, sources,
-speakers and topics can each have a cover image and video. The archiving
-job, the public API and the production setup arrive in later changes.
+topics), sources with their saved copies, fact sheets and actions with their
+citations, corrections and public IDs, and the public website: the home page,
+a page for every fact sheet and action, the lists with search and filters,
+and the editable pages. Fact sheets, actions, sources, speakers and topics
+can each have a cover image and video. The site measures its own readers
+(no cookie, no IP address) and shows the figures in the admin under
+Analytics, for superusers; a background worker runs the nightly job. The
+archiving job, the public API and the production setup arrive in later
+changes.
 
 ## Requirements
 
@@ -22,10 +27,11 @@ cp .env.example .env                                           # local settings
 docker compose build                                           # build the image
 docker compose run --rm web python manage.py migrate           # create the tables
 docker compose run --rm web python manage.py createsuperuser   # your admin login
-docker compose up                                              # start Postgres and Django
+docker compose up                                              # start Postgres, Django and the worker
 ```
 
-Then open <http://localhost:8000/admin/> and log in.
+Then open <http://localhost:8000/admin/> and log in. The public site is at
+<http://localhost:8000/>.
 
 ## Everyday commands
 
@@ -35,6 +41,7 @@ docker compose down                                      # stop and remove the c
 docker compose run --rm web python manage.py test        # run the tests
 docker compose run --rm web python manage.py migrate     # apply new migrations
 docker compose logs -f web                               # follow Django's output
+docker compose logs -f worker                            # follow the background worker's output
 ```
 
 Code edits reload the development server automatically. Rebuild the image
@@ -47,6 +54,8 @@ Code edits reload the development server automatically. Rebuild the image
 | `config/` | Project settings, URL routes and the server entry point |
 | `entries/` | Speakers, topics, fact sheets, actions, corrections, covers and the public ID letters |
 | `evidence/` | Sources, their saved copies, and citations |
+| `website/` | The public site: its pages, templates, styles, fonts and interface words |
+| `analytics/` | The site's own analytics: what is recorded, the nightly job, and the dashboard in the admin |
 | `manage.py` | Django's command-line tool |
 | `pyproject.toml`, `uv.lock` | Dependencies and their exact pinned versions |
 | `Dockerfile`, `compose.yaml` | The development environment |

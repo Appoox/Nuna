@@ -1,0 +1,21 @@
+{% comment %}
+    An action as a dark card, as among the home page's pinned entries: the
+    "Words vs actions" label, the title in both languages, the two dates and
+    the ID. `card` is a presenters.ActionCard.
+{% endcomment %}{% load website %}
+<a class="card card--dark" href="{{ card.url }}">
+    <span class="card__tags">
+        {% t "words_vs_actions" as l %}<span class="chip chip--light" lang="{{ l.lang }}">{{ l }}</span>
+        {% if card.withdrawn %}{% t "withdrawn" as l %}<span class="withdrawn-tag" lang="{{ l.lang }}">{{ l }}</span>{% endif %}
+    </span>
+    {% if card.title_en %}
+        <span class="card__title" lang="en">{{ card.title_en }}</span>
+        {% if card.title_ml %}<span class="card__ml" lang="ml">{{ card.title_ml }}</span>{% endif %}
+    {% else %}
+        <span class="card__title" lang="ml">{{ card.title_ml }}</span>
+    {% endif %}
+    <span class="card__foot">
+        <span>{% with dates=card.said_did %}{% if dates %}{% t "said_did_short" said=dates.0 did=dates.1 %}{% endif %}{% endwith %}</span>
+        <span class="num">{{ card.id }}</span>
+    </span>
+</a>

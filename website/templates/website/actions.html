@@ -1,0 +1,76 @@
+{% extends "website/base.html" %}
+{% comment %}
+    The list of every words-vs-actions entry. The mock-up has no page for it;
+    it is laid out like the statements list, as agreed on 29 November 2026:
+    search, type, topic, who acted and order, all in the address.
+
+    Given by website.views.actions.
+{% endcomment %}
+{% load website %}
+
+{% block title %}{% t "all_actions" %}{% endblock %}
+{% block main_class %}wrap list-page{% endblock %}
+
+{% block content %}
+    <div class="list-head">
+        <div class="stack gap-6">
+            {% t "all_actions" as h %}<h1 class="page-title" lang="{{ h.lang }}">{{ h }}</h1>
+            {% t_alt "all_actions" as h2 %}{% if h2 %}<p class="page-title-alt" lang="{{ h2.lang }}">{{ h2 }}</p>{% endif %}
+            {% t "all_actions_intro" as l %}<p class="page-intro" lang="{{ l.lang }}">{{ l }}</p>
+        </div>
+    </div>
+
+    <form class="filters" method="get" action="{% url 'website:actions' %}" data-autosubmit>
+        <label class="filters__search">
+            {% t "search" as l %}<span lang="{{ l.lang }}">{{ l }}</span>
+            <span class="search-field">
+                {% include "website/includes/icon.html" with name="search" size=18 %}
+                <input type="search" name="q" value="{{ query }}" placeholder="{% t 'search_placeholder' %}">
+            </span>
+        </label>
+        <div class="filters__row">
+            <label class="filters__group">
+                {% t "type_of_action" as l %}<span class="filters__label" lang="{{ l.lang }}">{{ l }}</span>
+                <select name="type">
+                    <option value="">{% t "all_types" %}</option>
+                    {% for value in type_options %}{% with key="type_"|add:value %}<option value="{{ value }}"{% if value == action_type %} selected{% endif %}>{% t key %}</option>{% endwith %}{% endfor %}
+                </select>
+            </label>
+            <label class="filters__group">
+                {% t "topic" as l %}<span class="filters__label" lang="{{ l.lang }}">{{ l }}</span>
+                <select name="topic">
+                    <option value="">{% t "all_topics" %}</option>
+                    {% for topic in topic_options %}<option value="{{ topic.pk }}"{% if topic.pk == topic_id %} selected{% endif %}>{{ topic|topic_name:ui_lang }}</option>{% endfor %}
+                </select>
+            </label>
+            <label class="filters__group">
+                {% t "who_acted" as l %}<span class="filters__label" lang="{{ l.lang }}">{{ l }}</span>
+                <select name="actor">
+                    <option value="">{% t "anyone" %}</option>
+                    {% for person in actor_options %}<option value="{{ person.pk }}"{% if person.pk == actor_id %} selected{% endif %}>{{ person|speaker:ui_lang }}</option>{% endfor %}
+                </select>
+            </label>
+            <label class="filters__group">
+                {% t "sort" as l %}<span class="filters__label" lang="{{ l.lang }}">{{ l }}</span>
+                <select name="sort">
+                    <option value="newest"{% if sort == "newest" %} selected{% endif %}>{% t "newest_first" %}</option>
+                    <option value="oldest"{% if sort == "oldest" %} selected{% endif %}>{% t "oldest_first" %}</option>
+                </select>
+            </label>
+            <div class="filters__buttons">
+                <button class="btn btn--dark btn--small" type="submit" data-autosubmit-button>{% t "apply_filters" %}</button>
+                {% if request.GET %}<a class="filters__clear" href="{{ clear_url }}">{% t "clear_filters" %}</a>{% endif %}
+            </div>
+        </div>
+    </form>
+
+    <div class="list-layout list-layout--single">
+        <div class="list-layout__main">
+            {% with order_key="order_"|add:sort %}{% label_value order_key as order %}{% t "showing_actions" shown=shown total=total order=order as l %}<p class="list-count" lang="{{ l.lang }}">{{ l }}</p>{% endwith %}
+            <ol class="rows">
+                {% for card in rows %}{% include "website/includes/action_row.html" with number=forloop.counter %}{% empty %}<li class="rows__empty">{% t "nothing_found" %}</li>{% endfor %}
+            </ol>
+            {% if more_url %}{% t "show_more" as l %}<a class="btn btn--outline btn--more" href="{{ more_url }}" lang="{{ l.lang }}">{{ l }}</a>{% endif %}
+        </div>
+    </div>
+{% endblock %}

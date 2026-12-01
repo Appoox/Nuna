@@ -1,5 +1,5 @@
-# Development setup. `docker compose up` starts PostgreSQL and Django's
-# development server.
+# Development setup. `docker compose up` starts PostgreSQL, Django's
+# development server and the background worker.
 #
 # There is deliberately no web server or proxy (no Caddy) here: this file is
 # for working on your own machine only. Production gets its own setup later.
@@ -51,6 +51,28 @@ services:
       - "${WEB_PORT:-8000}:8000"
     depends_on:
       # Wait until Postgres is accepting connections before starting Django.
+      db:
+        condition: service_healthy
+
+  # The background worker (Django-Q2): runs the scheduled jobs, today
+  # analytics' nightly totals and clean-up (analytics/tasks.py). The same
+  # image and settings as `web`; it serves no pages.
+  worker:
+    build: .
+    env_file: .env
+    environment:
+      # As for `web`: the database by its service name, and the same
+      # uploaded files (the Wayback job will write saved copies there).
+      POSTGRES_HOST: db
+      DJANGO_MEDIA_ROOT: /data/media
+    volumes:
+      - .:/app
+      - media-data:/data/media
+    # No `migrate` here: run it with `docker compose run --rm web python
+    # manage.py migrate`, as before. The worker only reads the queue and
+    # the schedules that migrations create.
+    command: ["python", "manage.py", "qcluster"]
+    depends_on:
       db:
         condition: service_healthy
 

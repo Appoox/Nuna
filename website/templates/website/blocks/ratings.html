@@ -1,0 +1,20 @@
+{% comment %}
+    The rating cards of a text page: each rating's badge with its Malayalam
+    name, what it means and an example.
+{% endcomment %}{% load website %}
+<div class="b-ratings">
+    {% for card in value %}
+        {% with key="rating_"|add:card.rating %}
+            <div class="b-rating card">
+                <div class="b-rating__badge">
+                    <span class="badge badge--small badge--{{ card.rating }}" lang="en">{% t key in_language="en" %}</span>
+                    {% t key in_language="ml" as ml %}{% if ml.lang == "ml" %}<strong lang="ml">{{ ml }}</strong>{% endif %}
+                </div>
+                <div class="b-rating__text">
+                    <p class="b-rating__meaning">{{ card.meaning }}</p>
+                    {% if card.example %}<p class="b-rating__example">{{ card.example }}</p>{% endif %}
+                </div>
+            </div>
+        {% endwith %}
+    {% endfor %}
+</div>

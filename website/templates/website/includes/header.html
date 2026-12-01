@@ -1,0 +1,69 @@
+{% comment %}
+    The site's header: the name, the menu, the Topics menu, the language
+    switch and search.
+
+    On wide screens the menu is a row of links; on a phone it folds into a
+    "Menu" button (CSS shows one or the other). The Topics menu and the
+    phone menu are <details> elements, so they open and close without any
+    JavaScript; site.js only closes them on a click elsewhere or Escape.
+
+    The language switch changes the menus and labels only (the owner's
+    decision of 29 November 2026): each language is named in itself, as in
+    the mock-up.
+{% endcomment %}{% load website %}
+<header class="site-header">
+    <div class="site-header__inner">
+        <a class="wordmark" href="/" lang="ml">{{ site.name }}</a>
+
+        {# --- Wide screens --- #}
+        <nav class="main-nav" aria-label="{% t 'menu' %}">
+            {% t "statements" as l %}<a href="{% url 'website:statements' %}" lang="{{ l.lang }}"{% if nav == "statements" %} aria-current="page"{% endif %}>{{ l }}</a>
+            {% t "words_vs_actions" as l %}<a href="{% url 'website:actions' %}" lang="{{ l.lang }}"{% if nav == "actions" %} aria-current="page"{% endif %}>{{ l }}</a>
+            {% if site.topics %}
+                <details class="topics-menu" data-closes>
+                    {% t "topics" as l %}<summary lang="{{ l.lang }}">{{ l }} {% include "website/includes/icon.html" with name="chevron" size=14 %}</summary>
+                    {% include "website/includes/topics_panel.html" %}
+                </details>
+            {% endif %}
+            {% if site.how_we_check_url %}
+                {% t "how_we_check" as l %}<a href="{{ site.how_we_check_url }}" lang="{{ l.lang }}"{% if page.url and page.url == site.how_we_check_url %} aria-current="page"{% endif %}>{{ l }}</a>
+            {% endif %}
+            {% t "language_switch" as l %}<span class="lang-switch" role="group" aria-label="{{ l }}">
+                <a href="{{ site.english_url }}" lang="en"{% if ui_lang == "en" %} aria-current="true"{% endif %}>English</a>
+                <a href="{{ site.malayalam_url }}" lang="ml"{% if ui_lang == "ml" %} aria-current="true"{% endif %}>മലയാളം</a>
+            </span>
+            <a class="icon-button" href="{% url 'website:search' %}" aria-label="{% t 'search' %}"{% if nav == "search" %} aria-current="page"{% endif %}>{% include "website/includes/icon.html" with name="search" size=18 %}</a>
+        </nav>
+
+        {# --- Phones --- #}
+        <div class="phone-controls">
+            {% if ui_lang == "ml" %}
+                <a class="lang-button" href="{{ site.english_url }}" lang="en">English</a>
+            {% else %}
+                <a class="lang-button" href="{{ site.malayalam_url }}" lang="ml">മലയാളം</a>
+            {% endif %}
+            <a class="icon-button icon-button--bare" href="{% url 'website:search' %}" aria-label="{% t 'search' %}">{% include "website/includes/icon.html" with name="search" size=18 %}</a>
+            <details class="phone-menu" data-closes>
+                <summary class="icon-button icon-button--bare" aria-label="{% t 'menu' %}">{% include "website/includes/icon.html" with name="menu" size=22 %}</summary>
+                <nav class="phone-menu__panel" aria-label="{% t 'menu' %}">
+                    {% t "statements" as l %}<a class="phone-menu__link" href="{% url 'website:statements' %}" lang="{{ l.lang }}">{{ l }}</a>
+                    {% t "words_vs_actions" as l %}<a class="phone-menu__link" href="{% url 'website:actions' %}" lang="{{ l.lang }}">{{ l }}</a>
+                    {% if site.how_we_check_url %}{% t "how_we_check" as l %}<a class="phone-menu__link" href="{{ site.how_we_check_url }}" lang="{{ l.lang }}">{{ l }}</a>{% endif %}
+                    {% if site.topics %}
+                        <span class="kicker phone-menu__kicker">{% t "topics" in_language="en" %} · <span lang="ml">{% t "topics" in_language="ml" %}</span></span>
+                        <div class="phone-menu__topics">
+                            {% for topic in site.topics %}
+                                {% if topic.sheet_count %}
+                                    <a href="{% url 'website:statements' %}?topic={{ topic.pk }}">
+                                        <span class="stack"><strong>{{ topic|topic_name }}</strong>{% if topic.name_ml and topic.name_en %}<span class="muted" lang="ml">{{ topic.name_ml }}</span>{% endif %}</span>
+                                        <span class="muted num">{{ topic.sheet_count }}</span>
+                                    </a>
+                                {% endif %}
+                            {% endfor %}
+                        </div>
+                    {% endif %}
+                </nav>
+            </details>
+        </div>
+    </div>
+</header>

@@ -353,7 +353,8 @@ class ActionAdminTests(TemporaryMediaMixin, TestCase):
         fields = self.stored_statement_fields(title_ml="പെൻഷൻ പദ്ധതി പിൻവലിച്ചു")
         response = self.client.post(preview_url, form_data(**fields))
         self.assertEqual(response.json(), {"is_valid": True, "is_available": True})
-        response = self.client.get(preview_url)
+        # The preview's "Plain record" view; the public page is tested in the website app.
+        response = self.client.get(preview_url, {"mode": "plain"})
         for text in (
             "Draft: no ID yet",
             "Pension scheme withdrawn",
@@ -388,6 +389,7 @@ class ActionAdminTests(TemporaryMediaMixin, TestCase):
             truth_citations=[citation_row(truth.source, id=truth.pk)],
         )
         self.client.post(preview_url, data)
-        response = self.client.get(preview_url)
+        # The preview's "Plain record" view.
+        response = self.client.get(preview_url, {"mode": "plain"})
         self.assertContains(response, "Actions that contradict this statement")
         self.assertContains(response, "Pension scheme withdrawn")

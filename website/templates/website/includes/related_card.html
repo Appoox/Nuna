@@ -1,0 +1,31 @@
+{% comment %}
+    A smaller card of a fact sheet or an action, for "More on …" under an
+    entry's page. `card` is a presenters.StatementCard or ActionCard; with
+    dark=True it is drawn for a dark band.
+
+    A statement shows its rating and summary; an action shows the quote it
+    contradicts in italics, then what was done ("Then: …").
+{% endcomment %}{% load website %}
+<a class="card card--related{% if dark %} card--on-dark{% endif %}" href="{{ card.url }}">
+    {% if card.kind == "action" %}
+        {% t "words_vs_actions" as l %}<span class="chip {% if dark %}chip--light{% else %}chip--action{% endif %}" lang="{{ l.lang }}">{{ l }}</span>
+        {% with quote=card.quote.english %}
+            <span class="card__title card__title--quote" lang="{{ quote|ml_lang }}">“{{ quote|truncatewords:30 }}”</span>
+        {% endwith %}
+        {% if card.did_en %}
+            {% if dark %}
+                <span class="card__did">{% if card.acted %}{% t "did_on" date=card.acted as l %}<span class="card__did-label" lang="{{ l.lang }}">{{ l }}</span>{% endif %}{{ card.did_en|truncatewords:30 }}</span>
+            {% else %}
+                <span class="card__then">{% t "then" as l %}<strong lang="{{ l.lang }}">{{ l }}</strong> {{ card.did_en|truncatewords:30 }}</span>
+            {% endif %}
+        {% endif %}
+        <span class="card__meta">{% if dark %}{% if card.topic %}{{ card.topic|topic_name:ui_lang }} · {% endif %}{% else %}{% with dates=card.said_did %}{% if dates %}{% t "said_did_short" said=dates.0 did=dates.1 %} · {% endif %}{% endwith %}{% endif %}{{ card.id }}</span>
+    {% else %}
+        <span class="card__tags">
+            {% include "website/includes/rating_chip.html" with rating=card.rating faded=card.withdrawn %}
+            {% if card.withdrawn %}{% t "withdrawn" as l %}<span class="withdrawn-tag" lang="{{ l.lang }}">{{ l }}</span>{% endif %}
+        </span>
+        <span class="card__title" lang="{% if card.summary_en %}en{% else %}ml{% endif %}">{{ card.summary_en|default:card.summary_ml }}</span>
+        <span class="card__meta">{{ card|speaker:ui_lang }}{% if card.said %} · {% date card.said "short" %}{% endif %} · {{ card.id }}</span>
+    {% endif %}
+</a>

@@ -6,6 +6,7 @@ only looks in this package, so every model is imported here.
 """
 
 from .actions import Action
+from .charts import CHART_MAX_SQUARES, ChartPart
 from .corrections import ActionCorrection, Correction, FactSheetCorrection
 from .covers import Cover
 from .entries import Entry
@@ -18,6 +19,8 @@ from .public_ids import PublicIdSettings
 __all__ = [
     "Action",
     "ActionCorrection",
+    "CHART_MAX_SQUARES",
+    "ChartPart",
     "Correction",
     "Cover",
     "Entry",

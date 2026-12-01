@@ -1,0 +1,48 @@
+{% extends "website/base.html" %}
+{% comment %}
+    The search page, reached from the header's search button. It searches
+    the statements and the words-vs-actions entries in both languages, shows
+    the first few of each, and links on to the full lists with the same
+    search. The mock-up has no page for it.
+{% endcomment %}
+{% load website %}
+
+{% block title %}{% t "search_title" %}{% endblock %}
+{% block main_class %}wrap list-page{% endblock %}
+
+{% block content %}
+    <div class="list-head">
+        {% t "search_title" as h %}<h1 class="page-title" lang="{{ h.lang }}">{{ h }}</h1>
+    </div>
+    <form class="filters" method="get" action="{% url 'website:search' %}" role="search">
+        <label class="filters__search">
+            {% t "search_hint" as l %}<span lang="{{ l.lang }}">{{ l }}</span>
+            <span class="search-field">
+                {% include "website/includes/icon.html" with name="search" size=18 %}
+                <input type="search" name="q" value="{{ query }}" placeholder="{% t 'search_placeholder' %}" autofocus>
+                <button class="btn btn--dark btn--small" type="submit">{% t "search" %}</button>
+            </span>
+        </label>
+    </form>
+
+    {% if query %}
+        {% t "search_results_for" query=query as l %}<p class="list-count" lang="{{ l.lang }}">{{ l }}</p>
+        {% if not sheet_count and not action_count %}
+            {% t "no_results" as l %}<p class="rows__empty" lang="{{ l.lang }}">{{ l }}</p>
+        {% endif %}
+        {% if sheet_count %}
+            <section class="search-part">
+                {% t "statements_found" count=sheet_count as h %}<h2 class="kicker" lang="{{ h.lang }}">{{ h }}</h2>
+                <ol class="rows">{% for card in sheets %}{% include "website/includes/statement_row.html" with number=forloop.counter %}{% endfor %}</ol>
+                {% if sheet_count > sheets|length %}{% t "see_all_results" count=sheet_count as l %}<a class="strong-link" href="{{ sheets_url }}" lang="{{ l.lang }}">{{ l }}</a>{% endif %}
+            </section>
+        {% endif %}
+        {% if action_count %}
+            <section class="search-part">
+                {% t "actions_found" count=action_count as h %}<h2 class="kicker" lang="{{ h.lang }}">{{ h }}</h2>
+                <ol class="rows">{% for card in found_actions %}{% include "website/includes/action_row.html" with number=forloop.counter %}{% endfor %}</ol>
+                {% if action_count > found_actions|length %}{% t "see_all_results" count=action_count as l %}<a class="strong-link" href="{{ actions_url }}" lang="{{ l.lang }}">{{ l }}</a>{% endif %}
+            </section>
+        {% endif %}
+    {% endif %}
+{% endblock %}

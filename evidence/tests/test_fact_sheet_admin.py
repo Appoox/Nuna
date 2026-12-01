@@ -45,12 +45,12 @@ def citation_row(source, **fields):
     return row
 
 
-def form_data(statement_citations=(), truth_citations=(), corrections=(), initial=None, **fields):
+def form_data(statement_citations=(), truth_citations=(), corrections=(), chart_parts=(), initial=None, **fields):
     """
     Return what the browser posts from the fact sheet form.
 
     `fields` override the fact sheet's own fields; everything else is empty.
-    The three lists hold one dictionary per inline row. `initial` gives, per
+    The four lists hold one dictionary per inline row. `initial` gives, per
     inline section, how many of its rows already exist (for the edit form).
     """
     initial = initial or {}
@@ -75,6 +75,11 @@ def form_data(statement_citations=(), truth_citations=(), corrections=(), initia
         "truth_en": rich_text(""),
         "truth_ml": rich_text(""),
         "truth_as_of": "",
+        # The optional chart (see entries.models.charts).
+        "chart_title_en": "",
+        "chart_title_ml": "",
+        "chart_note_en": "",
+        "chart_note_ml": "",
         "repeat_of": "",
         "slug": "",
         "retracted_on": "",
@@ -95,6 +100,7 @@ def form_data(statement_citations=(), truth_citations=(), corrections=(), initia
     )
     data["truth_citations"] = inline_formset(list(truth_citations), initial=initial.get("truth_citations", 0))
     data["corrections"] = inline_formset(list(corrections), initial=initial.get("corrections", 0))
+    data["chart_parts"] = inline_formset(list(chart_parts), initial=initial.get("chart_parts", 0))
     data = nested_form_data(data)
     data["topics"] = topics
     return data
@@ -144,7 +150,7 @@ class FactSheetAdminTests(TemporaryMediaMixin, TestCase):
         self.assertContains(self.client.get(reverse("wagtailadmin_home")), reverse(LIST_URL_NAME))
 
     def test_add_form_has_every_section(self):
-        """The add screen offers the statement, the evidence, the corrections, the retraction and the cover."""
+        """The add screen offers the statement, the evidence, the chart, the corrections, the retraction and the cover."""
         response = self.client.get(reverse(ADD_URL_NAME))
         self.assertEqual(response.status_code, 200)
         for text in (
@@ -152,6 +158,8 @@ class FactSheetAdminTests(TemporaryMediaMixin, TestCase):
             "Where the statement was made",
             "What is true",
             "Evidence for what is true",
+            "Chart: what the record shows",
+            'name="chart_parts-TOTAL_FORMS"',
             "Corrections",
             "Retraction",
             "Cover",
@@ -260,6 +268,38 @@ class FactSheetAdminTests(TemporaryMediaMixin, TestCase):
         sheet = FactSheet.objects.get()
         self.assertEqual(list(sheet.topics.all()), [health])
         self.assertEqual([c.note_en for c in sheet.corrections.all()], ["Date fixed."])
+
+    def test_sheet_is_saved_with_a_chart(self):
+        """The chart's title and parts are saved with the sheet, in their order."""
+        self.post_add(
+            chart_title_en="14 district hospitals",
+            chart_parts=[
+                {"count": "6", "label_en": "with a working scanner", "label_ml": "", "style": "solid"},
+                {"count": "8", "label_en": "with none", "label_ml": "", "style": "outline"},
+            ],
+            **self.complete_fields(),
+        )
+        sheet = FactSheet.objects.get()
+        self.assertEqual(sheet.chart_title_en, "14 district hospitals")
+        self.assertEqual([(part.count, part.style) for part in sheet.chart_parts.all()], [(6, "solid"), (8, "outline")])
+
+    def test_chart_with_too_many_squares_is_not_saved(self):
+        """A chart of more than 100 squares stops even a draft from being saved."""
+        response = self.post_add(
+            chart_parts=[{"count": "101", "label_en": "too many", "label_ml": "", "style": "solid"}],
+            **self.complete_fields(),
+        )
+        self.assertContains(response, "The chart has 101 squares in all.")
+        self.assertFalse(FactSheet.objects.exists())
+
+    def test_chart_part_without_a_label_is_refused(self):
+        """A part needs a label in at least one language."""
+        response = self.post_add(
+            chart_parts=[{"count": "3", "label_en": "", "label_ml": "", "style": "solid"}],
+            **self.complete_fields(),
+        )
+        self.assertContains(response, "Enter the label in English, in Malayalam, or in both.")
+        self.assertFalse(FactSheet.objects.exists())
 
     def test_copy_of_a_published_sheet_is_a_new_draft(self):
         """The copy screen opens, and saving it gives a draft without a number."""
@@ -380,7 +420,8 @@ class FactSheetAdminTests(TemporaryMediaMixin, TestCase):
         fields = self.complete_fields(statement_ml="പെൻഷൻ കുടിശ്ശിക")
         response = self.client.post(preview_url, form_data(**fields))
         self.assertEqual(response.json(), {"is_valid": True, "is_available": True})
-        response = self.client.get(preview_url)
+        # The preview's "Plain record" view; the public page is tested in the website app.
+        response = self.client.get(preview_url, {"mode": "plain"})
         self.assertEqual(response.status_code, 200)
         for text in (
             "Draft: no ID yet",
@@ -415,7 +456,8 @@ class FactSheetAdminTests(TemporaryMediaMixin, TestCase):
             ),
         )
         self.client.post(preview_url, data)
-        response = self.client.get(preview_url)
+        # The preview's "Plain record" view.
+        response = self.client.get(preview_url, {"mode": "plain"})
         self.assertContains(response, "C-1")
         self.assertContains(response, "It was repeated in:")
         self.assertContains(response, "Said again")

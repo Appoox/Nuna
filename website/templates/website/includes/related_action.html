@@ -1,0 +1,30 @@
+{% comment %}
+    The dark band under an action's page: more fact sheets and actions on
+    any of its topics, with a link to each topic's list and its count.
+{% endcomment %}{% load website %}
+{% if entry.topics %}
+    <section class="band band--dark" aria-labelledby="same-topics">
+        <div class="wrap band__inner">
+            <div class="band__head">
+                <div class="stack gap-4">
+                    {% t "same_topics" as l %}<span class="kicker" lang="{{ l.lang }}">{{ l }}</span>
+                    {% if entry.topics|length == 1 %}
+                        {% with name=entry.topics.0|topic_name:"en" %}{% t "more_on" topic=name as h %}<h2 id="same-topics" class="band__title" lang="{{ h.lang }}">{{ h }}</h2>{% endwith %}
+                    {% else %}
+                        {% with first=entry.topics.0|topic_name:"en" second=entry.topics.1|topic_name:"en" %}{% t "more_on_two" first=first second=second as h %}<h2 id="same-topics" class="band__title" lang="{{ h.lang }}">{{ h }}</h2>{% endwith %}
+                    {% endif %}
+                </div>
+                <div class="band__links">
+                    {% for topic, sheets, actions in entry.topic_counts %}
+                        {% with name=topic|topic_name:ui_lang %}{% t "topic_count" topic=name count=sheets|add:actions as l %}<a href="{% url 'website:statements' %}?topic={{ topic.pk }}">{{ l }}</a>{% endwith %}
+                    {% endfor %}
+                </div>
+            </div>
+            {% if entry.related %}
+                <div class="card-grid card-grid--small">
+                    {% for card in entry.related %}{% include "website/includes/related_card.html" with dark=True %}{% endfor %}
+                </div>
+            {% endif %}
+        </div>
+    </section>
+{% endif %}

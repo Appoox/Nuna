@@ -117,7 +117,7 @@ class SlugTests(TestCase):
         self.assertEqual(FactSheet.objects.get(pk=sheet.pk).slug, "second-slug")
 
     def test_slug_need_not_be_unique(self):
-        """Two fact sheets may have the same slug; the address pattern is not decided yet."""
+        """Two fact sheets may have the same slug: the page address holds the ID as well."""
         make_draft(slug="same-slug")
         make_draft(slug="same-slug").full_clean()
 

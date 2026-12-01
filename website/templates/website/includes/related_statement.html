@@ -1,0 +1,37 @@
+{% comment %}
+    The band under a fact sheet's page: more fact sheets and actions on its
+    first topic, with links to the full lists, and to the speaker's other
+    statements. Shown when the sheet has a topic.
+{% endcomment %}{% load website %}
+{% if entry.topic %}
+    <section class="band band--soft" aria-labelledby="same-topic">
+        <div class="wrap band__inner">
+            <div class="band__head">
+                <div class="stack gap-4">
+                    {% t "same_topic" as l %}<span class="kicker" lang="{{ l.lang }}">{{ l }}</span>
+                    {% with name=entry.topic|topic_name:"en" %}{% t "more_on" topic=name as h %}<h2 id="same-topic" class="band__title"><span lang="{{ h.lang }}">{{ h }}</span>{% if entry.topic.name_ml and entry.topic.name_en %} <span class="band__title-ml" lang="ml">· {{ entry.topic.name_ml }}</span>{% endif %}</h2>{% endwith %}
+                </div>
+                <div class="band__links">
+                    {% for topic, sheets, actions in entry.topic_counts %}
+                        {% with name=topic|topic_name:"en" %}
+                            {% if sheets %}{% if sheets == 1 %}{% t "all_statements_on_one" topic=name as l %}{% else %}{% t "all_statements_on" count=sheets topic=name as l %}{% endif %}<a href="{% url 'website:statements' %}?topic={{ topic.pk }}" lang="{{ l.lang }}">{{ l }}</a>{% endif %}
+                            {% if actions %}{% if actions == 1 %}{% t "actions_on_one" topic=name as l %}{% else %}{% t "actions_on" count=actions topic=name as l %}{% endif %}<a href="{% url 'website:actions' %}?topic={{ topic.pk }}" lang="{{ l.lang }}">{{ l }}</a>{% endif %}
+                        {% endwith %}
+                    {% endfor %}
+                </div>
+            </div>
+            {% if entry.related %}
+                <div class="card-grid card-grid--small">
+                    {% for card in entry.related %}{% include "website/includes/related_card.html" %}{% endfor %}
+                </div>
+            {% endif %}
+            {# Only when the speaker has other statements besides this one. #}
+            {% if entry.speaker and entry.speaker_count > 1 %}
+                {% with name=entry.speaker|speaker:"en" %}
+                    {% t "more_from" speaker=name count=entry.speaker_count as l %}
+                    <a class="band__more" href="{% url 'website:statements' %}?speaker={{ entry.speaker.pk }}" lang="{{ l.lang }}">{{ l }}</a>
+                {% endwith %}
+            {% endif %}
+        </div>
+    </section>
+{% endif %}

@@ -1,0 +1,15 @@
+{% comment %}
+    The footer of every page but the home page: the name, the site's
+    address, and a few links. "Download the data" waits for the API step
+    (the owner's decision of 29 November 2026).
+{% endcomment %}{% load website %}
+<footer class="site-footer site-footer--compact">
+    <div class="wrap site-footer__row">
+        <span class="site-footer__brand"><a class="wordmark wordmark--small" href="/" lang="ml">{{ site.name }}</a><span>{{ site.host }}</span></span>
+        <nav class="site-footer__links" aria-label="{% t 'footer_nav' %}">
+            {% if site.how_we_check_url %}{% t "how_we_check" as l %}<a href="{{ site.how_we_check_url }}" lang="{{ l.lang }}">{{ l }}</a>{% endif %}
+            {% if site.corrections_url %}{% t "corrections_page" as l %}<a href="{{ site.corrections_url }}" lang="{{ l.lang }}">{{ l }}</a>{% endif %}
+            {% if site.about_url %}{% t "about" as l %}<a href="{{ site.about_url }}" lang="{{ l.lang }}">{{ l }}</a>{% endif %}
+        </nav>
+    </div>
+</footer>

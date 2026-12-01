@@ -1,0 +1,9 @@
+{% comment %}Numbered steps on a text page, each with a dark round number.{% endcomment %}
+<ol class="b-steps">
+    {% for step in value %}
+        <li>
+            <span class="b-steps__number">{{ forloop.counter }}</span>
+            <span class="stack gap-4"><strong class="b-steps__title">{{ step.title }}</strong>{% if step.text %}<span class="muted-2">{{ step.text }}</span>{% endif %}</span>
+        </li>
+    {% endfor %}
+</ol>

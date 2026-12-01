@@ -1,7 +1,9 @@
 {% comment %}
-    The admin's preview of an action (see Action.get_preview_template).
+    The "Plain record" view of the admin's preview of an action (see
+    Entry.get_preview_template). The preview opens on the public page; this
+    view is chosen from the preview's list of views.
 
-    Like the fact sheet preview: a plain page that shows every public field
+    Like the fact sheet's plain record: a plain page that shows every public field
     in both languages, the evidence of the action, the statement it
     contradicts (a linked fact sheet, or the statement stored in the action
     with its citations), the corrections and the cover. Only reached from
@@ -31,7 +33,7 @@
     </style>
 </head>
 <body>
-    <p class="muted">Admin preview. There is no public page yet.</p>
+    <p class="muted">Admin preview: the plain record. The public page is the preview's other view.</p>
 
     {% if object.is_retracted %}
         <div class="notice">

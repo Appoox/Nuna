@@ -21,6 +21,17 @@ dependencies = [
     # PostgreSQL driver (psycopg 3). The "binary" extra bundles libpq,
     # so the Docker image needs no extra system packages.
     "psycopg[binary]>=3.3,<4",
+    # The background worker, with its queue in PostgreSQL (the decided
+    # stack). It runs analytics' nightly job (added 29 November 2026) and,
+    # from the next step, the Wayback capture job. 1.11 needs Django 5.2+.
+    "django-q2>=1.11,<1.12",
+    # Analytics: turns a browser's User-Agent string into a browser, an
+    # operating system and a device class; the string itself is not kept.
+    # The 1.x line, as the Simple Law website uses.
+    "ua-parser>=1.0,<2",
+    # Analytics: the IANA time zone database as a package, whose zone.tab
+    # maps a browser's time zone to a country, so no IP address is read.
+    "tzdata>=2025.2",
 ]
 
 [tool.uv]

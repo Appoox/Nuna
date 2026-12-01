@@ -1,0 +1,224 @@
+{% extends "website/base.html" %}
+{% comment %}
+    The home page, as in the mock-up's "Home". Its text is edited in the
+    admin (Pages > Home); the entries, counts and topics come from
+    website/home.py.
+
+    `page` is the HomePage. Each editable text is a pair of fields shown in
+    the reader's language (the other one where it is empty); the headline
+    also shows the other language under it, as in the mock-up. The card
+    "Take the whole list with you" waits for the API step, so it is left out.
+{% endcomment %}
+{% load website %}
+
+{% block title %}{% endblock %}
+{% block title_separator %}{% endblock %}
+{% block description %}{% if page.search_description %}<meta name="description" content="{{ page.search_description }}">{% else %}{% pick page "hero_text" as d %}{% if d %}<meta name="description" content="{{ d|truncatechars:300 }}">{% endif %}{% endif %}{% endblock %}
+{% block body_class %}home{% endblock %}
+{% block main_class %}home-main{% endblock %}
+{% block footer %}{% include "website/includes/footer_big.html" %}{% endblock %}
+
+{% block content %}
+    {# --- The opening, and the main pinned fact sheet ---------------------------- #}
+    <section class="wrap hero">
+        <div class="hero__text">
+            {% pick page "hero_kicker" as k %}{% if k %}<p class="kicker" lang="{{ k.lang }}">{{ k }}</p>{% endif %}
+            {% pick page "hero_title" as h %}<h1 class="hero__title" lang="{{ h.lang }}">{{ h }}</h1>
+            {% pick_alt page "hero_title" as h2 %}{% if h2 %}<p class="hero__title-alt" lang="{{ h2.lang }}">{{ h2 }}</p>{% endif %}
+            {% pick page "hero_text" as p %}{% if p %}<p class="hero__intro" lang="{{ p.lang }}">{{ p }}</p>{% endif %}
+            <div class="hero__actions">
+                {% t "see_all_statements" count=statement_total as l %}<a class="btn btn--dark btn--big" href="{% url 'website:statements' %}"><span lang="{{ l.lang }}">{{ l }}</span>{% include "website/includes/icon.html" with name="arrow" size=18 %}</a>
+                {% if site.how_we_check_url %}{% t "how_we_check" as l %}<a class="strong-link" href="{{ site.how_we_check_url }}" lang="{{ l.lang }}">{{ l }}</a>{% endif %}
+            </div>
+            {% if page.hero_points %}
+                <div class="hero__points">
+                    {% for point in page.hero_points %}{% pick point.value "text" as l %}<span lang="{{ l.lang }}">{% include "website/includes/icon.html" with name=point.value.icon size=16 %}{{ l }}</span>{% endfor %}
+                </div>
+            {% endif %}
+        </div>
+
+        {% if main %}
+            <a class="pin-card" href="{{ main.url }}">
+                <span class="pin-card__top">
+                    {% if main.pinned %}{% t "pinned" as l %}{% else %}{% t "latest" as l %}{% endif %}<span class="pin-card__label" lang="{{ l.lang }}">{% include "website/includes/icon.html" with name="pin" size=15 %}{{ l }}</span>
+                    <span class="num">{{ main.id }}{% if main.published %} · {% date main.published %}{% endif %}</span>
+                </span>
+                <span class="pin-card__body">
+                    <span class="card__tags">
+                        {% if main.obj.rating %}{% with key="rating_"|add:main.obj.rating %}<span class="badge badge--small badge--{{ main.obj.rating }}"><span lang="en">{% t key in_language="en" %}</span>{% t key in_language="ml" as ml %}{% if ml.lang == "ml" %}<span class="badge__ml" lang="ml">· {{ ml }}</span>{% endif %}</span>{% endwith %}{% endif %}
+                        {% if main.repeat_count %}{% if main.first_month %}{% t "said_n_times_since" count=main.repeat_count month=main.first_month as l %}{% else %}{% t "said_n_times" count=main.repeat_count as l %}{% endif %}<span class="pill-tag" lang="{{ l.lang }}">{{ l }}</span>{% endif %}
+                    </span>
+                    {% with quote=main.quote.english %}<span class="pin-card__quote" lang="{{ quote|ml_lang }}">“{{ quote|truncatewords:40 }}”</span>{% endwith %}
+                    <span class="pin-card__meta">{{ main.card|speaker:"en" }}{% if main.said %} · {% date main.said %}{% endif %}{% if main.quote.is_translated_from %} · {% t "translated_from" in_language="en" language_name=main.quote.language_name %}{% endif %}</span>
+                </span>
+                {% if main.chart or main.verdict_en or main.verdict_ml %}
+                    <span class="pin-card__record">
+                        {% t "what_the_record_shows" as l %}<span class="small-kicker" lang="{{ l.lang }}">{{ l }}</span>
+                        {% if main.chart %}{% include "website/includes/squares.html" with chart=main.chart %}{% endif %}
+                        {% if main.verdict_en %}<span class="pin-card__verdict" lang="en">{{ main.verdict_en }}</span>{% elif main.verdict_ml %}<span class="pin-card__verdict" lang="ml">{{ main.verdict_ml }}</span>{% endif %}
+                    </span>
+                {% endif %}
+                <span class="pin-card__foot">
+                    <span class="muted">{% if main.source_count == 1 %}{% if main.saved_count %}{% t "one_source_saved" %}{% else %}{% t "one_source" %}{% endif %}{% elif main.source_count %}{% if main.saved_count == main.source_count %}{% t "sources_all_saved" count=main.source_count %}{% else %}{% t "sources_some_saved" count=main.source_count saved=main.saved_count %}{% endif %}{% endif %}</span>
+                    {% t "read_the_full_check" as l %}<span class="pin-card__more" lang="{{ l.lang }}">{{ l }}{% include "website/includes/icon.html" with name="arrow" size=16 %}</span>
+                </span>
+            </a>
+        {% endif %}
+    </section>
+
+    {# --- Also pinned ---------------------------------------------------------------- #}
+    {% if also %}
+        <section class="wrap also" aria-label="{% t 'also_pinned' %}">
+            {% if also_pinned %}{% t "also_pinned" as l %}{% else %}{% t "also_new" as l %}{% endif %}<span class="kicker kicker--icon" lang="{{ l.lang }}">{% include "website/includes/icon.html" with name="pin" size=15 %}{{ l }}</span>
+            <div class="card-grid">
+                {% for card in also %}
+                    {% if card.kind == "action" %}{% include "website/includes/action_card.html" %}{% else %}{% include "website/includes/statement_card.html" %}{% endif %}
+                {% endfor %}
+            </div>
+        </section>
+    {% endif %}
+
+    {# --- The count so far ------------------------------------------------------------- #}
+    <section class="band band--soft band--ruled">
+        <div class="wrap count">
+            <div class="count__main">
+                {% t "the_count_so_far" as l %}<p class="kicker" lang="{{ l.lang }}">{{ l }}</p>
+                <div class="count__headline">
+                    <span class="count__number num">{{ counted_total }}</span>
+                    {% pick page "count_text" as l %}{% if l %}<span class="count__text" lang="{{ l.lang }}">{{ l }}</span>{% endif %}
+                </div>
+                {% if counted_total %}
+                    <div class="ratings-bar" role="img" aria-label="{% for key, count in rating_counts.items %}{{ count }} {% with k="rating_"|add:key %}{% t k %}{% endwith %}{% if not forloop.last %}, {% endif %}{% endfor %}">
+                        {% for key, count in rating_counts.items %}{% if count %}<span class="bar--{{ key }}" style="flex: {{ count }} 1 0"></span>{% endif %}{% endfor %}
+                    </div>
+                {% endif %}
+                <div class="count__ratings">
+                    {% for key, count in rating_counts.items %}
+                        {% with name="rating_"|add:key meaning="meaning_"|add:key %}
+                            <div class="count__rating">
+                                <span class="count__rating-top"><span class="count__rating-number num text-{{ key }}">{{ count }}</span><strong>{% t name in_language="en" %}</strong>{% t name in_language="ml" as ml %}{% if ml.lang == "ml" %}<span class="muted" lang="ml">{{ ml }}</span>{% endif %}</span>
+                                {% t meaning as m %}<span class="count__rating-text" lang="{{ m.lang }}">{{ m }}</span>
+                            </div>
+                        {% endwith %}
+                    {% endfor %}
+                </div>
+            </div>
+            <div class="count__side">
+                <div class="stack gap-2">
+                    <span class="count__side-number num">{{ counted_actions }}</span>
+                    {% pick page "count_actions_text" as l %}{% if l %}<span lang="{{ l.lang }}">{{ l }}</span>{% endif %}
+                </div>
+                <div class="stack gap-2">
+                    <span class="count__side-number num">{{ source_total }}</span>
+                    {% pick page "count_sources_text" as l %}{% if l %}<span lang="{{ l.lang }}">{{ l }}</span>{% endif %}
+                </div>
+            </div>
+        </div>
+    </section>
+
+    {# --- Words vs actions ----------------------------------------------------------- #}
+    {% if recent_actions %}
+        <section class="band band--dark">
+            <div class="wrap band__inner band__inner--roomy">
+                <div class="band__head">
+                    <div class="stack gap-12">
+                        <p class="kicker"><span lang="en">{% t "words_vs_actions_kicker" in_language="en" %}</span> · <span lang="ml">{% t "words_vs_actions_kicker" in_language="ml" %}</span></p>
+                        {% pick page "actions_title" as h %}{% if h %}<h2 class="section-title section-title--big" lang="{{ h.lang }}">{{ h }}</h2>{% endif %}
+                    </div>
+                    {% t "see_all" count=action_total as l %}<a class="strong-link" href="{% url 'website:actions' %}" lang="{{ l.lang }}">{{ l }}</a>
+                </div>
+                <div class="stack gap-20">
+                    {% for card in recent_actions %}
+                        <a class="said-did-row" href="{{ card.url }}">
+                            <span class="said-did-row__said">
+                                {% if card.said %}{% t "said_on" date=card.said as l %}<span class="said-did-row__label" lang="{{ l.lang }}">{{ l }}</span>{% endif %}
+                                {% with quote=card.quote.english %}<span class="said-did-row__quote" lang="{{ quote|ml_lang }}">“{{ quote|truncatewords:40 }}”</span>{% endwith %}
+                                <span class="said-did-row__who">{{ card.said_by_name }}</span>
+                            </span>
+                            <span class="said-did-row__did">
+                                <span class="said-did-row__label said-did-row__label--did">{% if card.acted %}{% t "did_on" date=card.acted as l %}<span lang="{{ l.lang }}">{{ l }}</span>{% endif %}{% if card.days %} <span class="said-did-row__days">{% if card.days == 1 %}{% t "one_day_later" %}{% else %}{% t "days_later" count=card.days %}{% endif %}</span>{% endif %}</span>
+                                <span class="said-did-row__text" lang="{% if card.did_en %}en{% else %}ml{% endif %}">{{ card.did_en|default:card.did_ml|default:card.title_en|truncatewords:40 }}</span>
+                                <span class="said-did-row__who">{% with key="type_"|add:card.action_type %}{% t key %}{% endwith %}{% if card.actor %} · {{ card.actor_name }}{% endif %}</span>
+                            </span>
+                        </a>
+                    {% endfor %}
+                </div>
+            </div>
+        </section>
+    {% endif %}
+
+    {# --- Recently checked -------------------------------------------------------- #}
+    {% if recent_statements %}
+        <section class="wrap home-section">
+            <div class="band__head">
+                {% pick page "recent_title" as h %}<h2 class="section-title" lang="{{ h.lang }}">{{ h }}</h2>
+                {% t "all_statements" as l %}<a class="strong-link" href="{% url 'website:statements' %}" lang="{{ l.lang }}">{{ l }}</a>
+            </div>
+            <div class="card-grid">
+                {% for card in recent_statements %}{% include "website/includes/statement_card.html" %}{% endfor %}
+            </div>
+        </section>
+    {% endif %}
+
+    {# --- Topics ----------------------------------------------------------------------- #}
+    {% if home_topics %}
+        <section class="wrap home-section">
+            {% pick page "topics_title" as h %}<h2 class="section-title" lang="{{ h.lang }}">{{ h }}</h2>
+            <div class="topic-grid">
+                {% for topic in home_topics %}
+                    {% if topic.sheet_count %}
+                        <a class="topic-tile" href="{% url 'website:statements' %}?topic={{ topic.pk }}">
+                            <span class="topic-tile__top"><strong>{{ topic|topic_name:ui_lang }}</strong><span class="muted num">{{ topic.sheet_count }}</span></span>
+                            {% if topic.name_ml and topic.name_en %}<span class="topic-tile__ml muted" lang="ml">{{ topic.name_ml }}</span>{% endif %}
+                            <span class="topic-tile__bar" aria-hidden="true">{% for key, count in topic.rating_counts.items %}{% if count %}<span class="bar--{{ key }}" style="flex: {{ count }} 1 0"></span>{% endif %}{% endfor %}</span>
+                        </a>
+                    {% endif %}
+                {% endfor %}
+            </div>
+        </section>
+    {% endif %}
+
+    {# --- How every check is built ------------------------------------------------------ #}
+    {% if page.method_steps %}
+        <section class="wrap home-section">
+            <div class="band__head">
+                {% pick page "method_title" as h %}<h2 class="section-title section-title--narrow" lang="{{ h.lang }}">{{ h }}</h2>
+                {% if site.how_we_check_url %}{% t "how_we_check" as l %}<a class="strong-link" href="{{ site.how_we_check_url }}" lang="{{ l.lang }}">{{ l }}</a>{% endif %}
+            </div>
+            <ol class="numbered-row">
+                {% for step in page.method_steps %}
+                    <li>
+                        <span class="numbered-row__number">{{ forloop.counter }}</span>
+                        {% pick step.value "title" as t1 %}<strong lang="{{ t1.lang }}">{{ t1 }}</strong>
+                        {% pick step.value "text" as t2 %}<span lang="{{ t2.lang }}">{{ t2 }}</span>
+                    </li>
+                {% endfor %}
+            </ol>
+        </section>
+    {% endif %}
+
+    {# --- Quote us ------------------------------------------------------------------------ #}
+    {% pick page "quote_title" as qt %}
+    {% if qt %}
+        <section class="wrap home-section home-section--last">
+            <div class="use-grid">
+                <div class="card use-card">
+                    <h3 class="use-card__title" lang="{{ qt.lang }}">{{ qt }}</h3>
+                    {% pick page "quote_text" as p %}{% if p %}<p lang="{{ p.lang }}">{{ p }}</p>{% endif %}
+                    {% if main %}<div class="use-card__example">{{ main.citation }}</div>{% endif %}
+                </div>
+            </div>
+        </section>
+    {% endif %}
+
+    {# --- Closing line ---------------------------------------------------------------- #}
+    {% pick page "closing_text" as c %}
+    {% if c %}
+        <section class="closing">
+            <div class="wrap closing__inner">
+                <p class="closing__text" lang="{{ c.lang }}">{{ c }}</p>
+                {% t "see_all_statements" count=statement_total as l %}<a class="btn btn--dark btn--big" href="{% url 'website:statements' %}"><span lang="{{ l.lang }}">{{ l }}</span>{% include "website/includes/icon.html" with name="arrow" size=18 %}</a>
+            </div>
+        </section>
+    {% endif %}
+{% endblock %}

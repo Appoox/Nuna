@@ -1,0 +1,34 @@
+{% extends "website/base.html" %}
+{% comment %}
+    A page of text, such as "How we check" or "About this site", laid out as
+    the mock-up's "How we check": the title in both languages, the
+    introduction, a list of the sections ("On this page") beside the body.
+
+    `page` is the TextPage. `body` is the body in the reader's language (or
+    the other one when that is empty), `body_lang` its language, and
+    `sections` the section headings that have an anchor (see TextPage.get_context).
+{% endcomment %}
+{% load website wagtailcore_tags %}
+
+{% block title %}{{ page.title }}{% endblock %}
+{% block description %}{% if page.search_description %}<meta name="description" content="{{ page.search_description }}">{% endif %}{% endblock %}
+{% block main_class %}text-page{% endblock %}
+
+{% block content %}
+    <section class="wrap page-head">
+        <h1 class="page-title page-title--big">{{ page.title }}</h1>
+        {% if page.title_ml %}<p class="page-title-alt" lang="ml">{{ page.title_ml }}</p>{% endif %}
+        {% pick page "intro" as intro %}{% if intro %}<p class="page-intro page-intro--big" lang="{{ intro.lang }}">{{ intro }}</p>{% endif %}
+    </section>
+    <div class="wrap page-layout">
+        {% if sections %}
+            <nav class="toc" aria-label="{% t 'on_this_page' %}">
+                {% t "on_this_page" as l %}<span class="kicker" lang="{{ l.lang }}">{{ l }}</span>
+                {% for section in sections %}<a href="#{{ section.anchor }}">{{ section.heading }}</a>{% endfor %}
+            </nav>
+        {% endif %}
+        <div class="page-body" lang="{{ body_lang }}">
+            {% for block in body %}{% include_block block %}{% endfor %}
+        </div>
+    </div>
+{% endblock %}

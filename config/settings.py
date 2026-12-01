@@ -70,6 +70,11 @@ INSTALLED_APPS = [
     # This project's own apps.
     "entries",
     "evidence",
+    # The public site: its pages, templates, styles and fonts.
+    "website",
+    # The site's own analytics, from the Simple Law website, at its first
+    # level only: no cookie, no IP address (docs/spec.md, section 4b).
+    "analytics",
     # Wagtail: the editing interface and everything it needs.
     # Settings edited in the admin, such as the letters of the public IDs.
     "wagtail.contrib.settings",
@@ -86,6 +91,9 @@ INSTALLED_APPS = [
     "modelcluster",
     "taggit",
     "django_filters",
+    # The background worker (Django-Q2), with its queue in PostgreSQL.
+    # Its tables hold the queue, the finished tasks and the schedules.
+    "django_q",
     # Django itself.
     "django.contrib.auth",
     "django.contrib.contenttypes",
@@ -96,6 +104,11 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    # Analytics: records each page view, and each request's status and
+    # response time. Early, so the time it measures covers everything Django
+    # does for the request. It reads the logged-in user on the way OUT,
+    # after the authentication middleware below has set it.
+    "analytics.middleware.AnalyticsMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -119,6 +132,9 @@ TEMPLATES = [
                 "django.template.context_processors.request",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
+                # The reader's interface language, the menus and the footer
+                # of the public site (see website/context_processors.py).
+                "website.context_processors.site",
             ],
         },
     },
@@ -245,8 +261,9 @@ COVER_VIDEO_EXTENSIONS = ["mp4", "webm"]
 # Wagtail
 # ---------------------------------------------------------------------------
 
-# Name shown in the Wagtail admin. A placeholder until the site has a name.
-WAGTAIL_SITE_NAME = env("WAGTAIL_SITE_NAME", "Fact tracker")
+# Name shown in the Wagtail admin. The site's name was decided on
+# 29 November 2026; it can still be set differently in `.env`.
+WAGTAIL_SITE_NAME = env("WAGTAIL_SITE_NAME", "Nunayugam")
 
 # Full address of the site, used for links in emails Wagtail sends to editors.
 WAGTAILADMIN_BASE_URL = env("WAGTAILADMIN_BASE_URL", "http://localhost:8000")
@@ -267,3 +284,38 @@ WAGTAILSEARCH_BACKENDS = {
 # the evidence files stored by this project, which have their own rules:
 # STORED_FILE_EXTENSIONS and STORED_FILE_MAX_MB above.
 WAGTAILDOCS_EXTENSIONS = ["csv", "docx", "key", "odt", "pdf", "pptx", "rtf", "txt", "xlsx", "zip"]
+
+
+# ---------------------------------------------------------------------------
+# Background worker (Django-Q2)
+# ---------------------------------------------------------------------------
+
+# The worker runs as its own container (`worker` in compose.yaml) with
+# `python manage.py qcluster`. Its queue is a table in the same PostgreSQL
+# database (the "ORM broker"), so it needs nothing more to run. Today it
+# runs analytics' nightly job; the Wayback capture job joins it next.
+Q_CLUSTER = {
+    "name": "nuna",
+    # How many tasks may run at once. The nightly job is over in seconds.
+    "workers": int(env("Q_WORKERS", "2")),
+    # Restart a worker process after this many tasks, so memory never
+    # builds up over months.
+    "recycle": 500,
+    # Seconds a task may run before the worker stops it. `retry` must be
+    # comfortably larger than `timeout`, or the queue hands a task that is
+    # still running to a second worker.
+    "timeout": 60,
+    "retry": 120,
+    # At most this many tasks waiting at once, and taken in batches of this.
+    "queue_limit": 50,
+    "bulk": 10,
+    # Keep the last 250 finished tasks, successful ones too, so whether a
+    # job ran can be looked up.
+    "save_limit": 250,
+    "max_attempts": 3,
+    # The ORM broker: the "default" database.
+    "orm": "default",
+    # True runs a queued task at once, in the same process, without a
+    # worker: for checking something by hand. Off normally.
+    "sync": env_bool("Q_SYNC", default=False),
+}

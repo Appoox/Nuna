@@ -1,0 +1,15 @@
+{% comment %}
+    The notice at the top of a withdrawn entry (the owner's decision of
+    29 November 2026: the public word is "Withdrawn"). The entry stays
+    online; the notice gives the date and the reason in both languages.
+    `item` is the fact sheet or action.
+{% endcomment %}{% load website %}
+<div class="withdrawn-notice" role="note">
+    {% t "withdrawn_notice" date=entry.withdrawn as l %}<strong lang="{{ l.lang }}">{{ l }}</strong>
+    {% if item.retraction_reason_en or item.retraction_reason_ml %}
+        <div class="pair pair--tight">
+            {% if item.retraction_reason_en %}<p lang="en">{{ item.retraction_reason_en|linebreaksbr }}</p>{% endif %}
+            {% if item.retraction_reason_ml %}<p lang="ml">{{ item.retraction_reason_ml|linebreaksbr }}</p>{% endif %}
+        </div>
+    {% endif %}
+</div>

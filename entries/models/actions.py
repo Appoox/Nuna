@@ -412,6 +412,7 @@ class Action(Entry):
             )
         return errors
 
-    def get_preview_template(self, request, mode_name):
-        """The admin's preview: a plain page with every public field (no front end yet)."""
-        return "entries/previews/action.html"
+    # The admin's preview: the "Plain record" view is a plain page with every
+    # public field, the preview used before there was a front end. The
+    # default view is the public page (see Entry.get_preview_template).
+    plain_preview_template = "entries/previews/action.html"

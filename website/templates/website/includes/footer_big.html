@@ -1,0 +1,24 @@
+{% comment %}
+    The home page's footer: the name, the address, the footer line in both
+    languages (edited on the home page), and the site's links in two groups.
+    "Download the data" waits for the API step.
+{% endcomment %}{% load website %}
+<footer class="site-footer">
+    <div class="wrap site-footer__grid">
+        <div class="stack gap-10">
+            <a class="wordmark wordmark--footer" href="/" lang="ml">{{ site.name }}</a>
+            <span class="site-footer__host">{{ site.host }}</span>
+            {% if site.footer_text %}<span lang="{{ site.footer_text.lang }}">{{ site.footer_text }}</span>{% endif %}
+            {% if site.footer_text_other %}<span lang="{{ site.footer_text_other.lang }}">{{ site.footer_text_other }}</span>{% endif %}
+        </div>
+        <nav class="stack gap-10" aria-label="{% t 'footer_nav' %}">
+            {% t "all_statements" as l %}<a href="{% url 'website:statements' %}" lang="{{ l.lang }}">{{ l }}</a>
+            {% t "words_vs_actions" as l %}<a href="{% url 'website:actions' %}" lang="{{ l.lang }}">{{ l }}</a>
+            {% if site.how_we_check_url %}{% t "how_we_check" as l %}<a href="{{ site.how_we_check_url }}" lang="{{ l.lang }}">{{ l }}</a>{% endif %}
+            {% if site.corrections_url %}{% t "corrections_page" as l %}<a href="{{ site.corrections_url }}" lang="{{ l.lang }}">{{ l }}</a>{% endif %}
+        </nav>
+        <nav class="stack gap-10" aria-label="{% t 'more_nav' %}">
+            {% if site.about_url %}{% t "about" as l %}<a href="{{ site.about_url }}" lang="{{ l.lang }}">{{ l }}</a>{% endif %}
+        </nav>
+    </div>
+</footer>

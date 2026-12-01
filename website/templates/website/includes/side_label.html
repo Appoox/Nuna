@@ -1,0 +1,5 @@
+{% comment %}
+    The small heading at the side of a section of an entry's page, such as
+    "WHAT WAS SAID" with "പറഞ്ഞത്" under it. Include with key="what_was_said".
+    In the reader's chosen language first, the other language under it.
+{% endcomment %}{% load website %}{% t key as main %}{% t_alt key as alt %}<h2 class="side-label"><span lang="{{ main.lang }}">{{ main }}</span>{% if alt %}<span class="side-label__alt" lang="{{ alt.lang }}">{{ alt }}</span>{% endif %}</h2>

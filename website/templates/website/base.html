@@ -1,0 +1,47 @@
+{% comment %}
+    The frame of every public page: the head, the header, the footer.
+
+    Pages fill these blocks:
+    - title: the page's own title (the site's name is added after it);
+    - description, share_title, share_description, share_image, canonical:
+      what search engines and chat apps show in a link preview;
+    - content: the page itself, inside <main>;
+    - after_main: full-width bands after the main column (such as "More on
+      health"), still before the footer;
+    - footer: "big" on the home page, otherwise the compact footer.
+
+    `site` and `ui_lang` come from website/context_processors.py; `nav` names
+    the menu item of the current section, to mark it.
+
+    The analytics page script goes last (analytics/templatetags/
+    analytics_tags.py): rendering it is what makes the page count as a page
+    view. It sets no cookie and reads no IP address (docs/spec.md, 4b).
+{% endcomment %}{% load static website analytics_tags %}<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}{% endblock %}{% block title_separator %} — {% endblock %}{{ site.name }}</title>
+    {% block description %}{% endblock %}
+    {% block canonical %}{% endblock %}
+    {# The link preview shown by WhatsApp, Facebook, X and the like. #}
+    <meta property="og:site_name" content="{{ site.name }}">
+    <meta property="og:type" content="{% block share_type %}website{% endblock %}">
+    <meta property="og:title" content="{% block share_title %}{{ site.name }}{% endblock %}">
+    {% block share_extra %}{% endblock %}
+    <meta name="twitter:card" content="{% block share_card %}summary{% endblock %}">
+    <link rel="stylesheet" href="{% static 'website/site.css' %}">
+    {# The few scripts (copy buttons, closing menus) are optional: every page works without them. #}
+    <script src="{% static 'website/site.js' %}" defer></script>
+</head>
+<body class="{% block body_class %}{% endblock %}">
+    {% t "skip_to_content" as skip %}<a class="skip-link" href="#main" lang="{{ skip.lang }}">{{ skip }}</a>
+    {% include "website/includes/header.html" %}
+    <main id="main" class="{% block main_class %}wrap{% endblock %}">
+        {% block content %}{% endblock %}
+    </main>
+    {% block after_main %}{% endblock %}
+    {% block footer %}{% include "website/includes/footer_compact.html" %}{% endblock %}
+    {% analytics_script language=ui_lang %}
+</body>
+</html>

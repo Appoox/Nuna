@@ -1,0 +1,30 @@
+{% comment %}
+    One row of the words-vs-actions list, laid out like a statement row: the
+    type and ID on the left; on the right the title in both languages, what
+    was said and what was done with their dates, who acted, and the topic.
+    `card` is an ActionCard and `number` its position in the list.
+{% endcomment %}{% load website %}
+<li class="row{% if card.withdrawn %} is-withdrawn{% endif %}" id="row-{{ number }}">
+    <a class="row__link" href="{{ card.url }}">
+        <span class="row__side">
+            {% with key="type_"|add:card.action_type %}{% t key as l %}<span class="chip chip--action{% if card.withdrawn %} is-faded{% endif %}" lang="{{ l.lang }}">{{ l }}</span>{% endwith %}
+            <span class="row__id num">{{ card.id }}</span>
+        </span>
+        <span class="row__main">
+            {% if card.withdrawn %}{% t "withdrawn_on" date=card.withdrawn as l %}<span class="withdrawn-tag" lang="{{ l.lang }}">{{ l }}{% if card.withdrawn_reason_en %}: {{ card.withdrawn_reason_en|strip_final_stop }}{% endif %}</span>{% endif %}
+            {% if card.title_en %}
+                <span class="row__title" lang="en">{{ card.title_en }}</span>
+                {% if card.title_ml %}<span class="row__ml" lang="ml">{{ card.title_ml }}</span>{% endif %}
+            {% else %}
+                <span class="row__title" lang="ml">{{ card.title_ml }}</span>
+            {% endif %}
+            {% with quote=card.quote.english %}{% if quote %}<span class="row__quote" lang="{{ quote|ml_lang }}">“{{ quote|truncatewords:40 }}”</span>{% endif %}{% endwith %}
+            <span class="row__meta">
+                {% with dates=card.said_did %}{% if dates %}<span>{% t "said_did_short" said=dates.0 did=dates.1 %}</span>{% endif %}{% endwith %}
+                {% if card.days %}{% if card.days == 1 %}{% t "one_day_later" as l %}{% else %}{% t "days_later" count=card.days as l %}{% endif %}<strong lang="{{ l.lang }}">{{ l }}</strong>{% endif %}
+                {% if card.actor %}<span><strong>{{ card.actor|speaker:ui_lang }}</strong></span>{% endif %}
+                {% if card.topic %}<span>{{ card.topic|topic_name:ui_lang }}</span>{% endif %}
+            </span>
+        </span>
+    </a>
+</li>

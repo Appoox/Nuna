@@ -24,6 +24,7 @@ from wagtail.admin.panels import PublishingPanel
 from wagtail.models import DraftStateMixin, PreviewableMixin, RevisionMixin
 from wagtail.search import index
 
+from ..previews import public_page_for
 from .covers import Cover
 from .public_ids import PublicIdSettings
 
@@ -57,15 +58,17 @@ class Entry(DraftStateMixin, RevisionMixin, PreviewableMixin, Cover, index.Index
     # entry goes live, never typed in, never changed afterwards. Unique within
     # each kind of entry, so fact sheets and actions count separately.
     public_id = models.PositiveIntegerField("public number", null=True, blank=True, unique=True, editable=False)
-    # The English text part of a future page address. The address pattern is
-    # not decided yet, so the slug does not have to be unique. When left
-    # empty it is filled in from the English summary of a fact sheet, or the
-    # English title of an action (see `clean`).
+    # The English text part of the page's address, /C-142/<slug>/ (decided
+    # 29 November 2026). The address also holds the ID, which is what finds
+    # the entry, so the slug does not have to be unique, and an old slug
+    # still leads to the page. When left empty it is filled in from the
+    # English summary of a fact sheet, or the English title of an action
+    # (see `clean`).
     slug = models.SlugField(
         max_length=100,
         blank=True,
         help_text=(
-            "Lower-case English words joined by hyphens, for a future page address. "
+            "Lower-case English words joined by hyphens, for the page's address, after its ID. "
             "Filled in from the English summary or title when left empty; you can change it at any time. "
             "Needed to publish."
         ),
@@ -92,6 +95,15 @@ class Entry(DraftStateMixin, RevisionMixin, PreviewableMixin, Cover, index.Index
     # and what that field is called in messages, for example "English summary".
     slug_source_field = None
     slug_source_label = None
+
+    # Set by each subclass: the template of the "Plain record" view of the
+    # admin's preview (see `get_preview_template`).
+    plain_preview_template = None
+
+    # The two views of the admin's preview, as (name, label) pairs. The
+    # public page comes first, so it is the one the preview opens with.
+    # See entries/previews.py.
+    preview_modes = [("", "Public page"), ("plain", "Plain record")]
 
     class Meta:
         abstract = True
@@ -243,6 +255,36 @@ class Entry(DraftStateMixin, RevisionMixin, PreviewableMixin, Cover, index.Index
         errors = self.publishing_errors()
         if errors:
             raise ValidationError(errors)
+
+    # --- The admin's preview ------------------------------------------------
+
+    def get_preview_template(self, request, mode_name):
+        """
+        The template of the admin's preview.
+
+        The "Plain record" view, or any view while no public page is
+        registered for this kind of entry, uses the plain template. The
+        default view uses the public page's own template, which belongs to
+        the "website" app (see entries/previews.py).
+        """
+        page = public_page_for(type(self))
+        if mode_name == "plain" or page is None:
+            return self.plain_preview_template
+        return page.template
+
+    def get_preview_context(self, request, mode_name):
+        """
+        What the preview's template is given.
+
+        Wagtail's own context holds the entry as `object`. The public page
+        adds whatever its template needs, worked out by the "website" app
+        from the entry as it stands in the form.
+        """
+        context = super().get_preview_context(request, mode_name)
+        page = public_page_for(type(self))
+        if mode_name != "plain" and page is not None:
+            context.update(page.context(self, request))
+        return context
 
     # --- Shown in lists -----------------------------------------------------
 

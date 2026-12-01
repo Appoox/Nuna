@@ -1,0 +1,5 @@
+{% comment %}
+    A rating as a small coloured label: "FALSE", "MISLEADING" or
+    "UNSUPPORTED" (in the reader's language). With faded=True it is dimmed,
+    as for a withdrawn statement.
+{% endcomment %}{% load website %}{% if rating %}{% with key="rating_"|add:rating %}{% t key as l %}<span class="chip chip--{{ rating }}{% if faded %} is-faded{% endif %}" lang="{{ l.lang }}">{{ l }}</span>{% endwith %}{% endif %}

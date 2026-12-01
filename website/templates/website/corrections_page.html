@@ -1,0 +1,46 @@
+{% extends "website/base.html" %}
+{% comment %}
+    The corrections page: its editable introduction, then every correction
+    note and withdrawal of the published entries, newest first, each with
+    the entry it belongs to. `log` comes from website.home.corrections_log.
+{% endcomment %}
+{% load website %}
+
+{% block title %}{{ page.title }}{% endblock %}
+{% block main_class %}wrap list-page{% endblock %}
+
+{% block content %}
+    <div class="list-head">
+        <div class="stack gap-6">
+            <h1 class="page-title">{{ page.title }}</h1>
+            {% if page.title_ml %}<p class="page-title-alt" lang="ml">{{ page.title_ml }}</p>{% endif %}
+            {% pick page "intro" as intro %}{% if intro %}<p class="page-intro" lang="{{ intro.lang }}">{{ intro }}</p>{% endif %}
+        </div>
+    </div>
+    <ol class="rows log">
+        {% for item in log %}
+            <li class="row">
+                <a class="row__link" href="{{ item.card.url }}">
+                    <span class="row__side">
+                        {% t item.kind_key as k %}<span class="log__kind{% if item.kind_key == 'withdrawn' %} log__kind--withdrawn{% endif %}" lang="{{ k.lang }}">{{ k }}</span>
+                        <span class="row__id">{% date item.date "short" %}</span>
+                    </span>
+                    <span class="row__main">
+                        <span class="row__meta"><strong class="num">{{ item.card.id }}</strong></span>
+                        {% if item.card.kind == "action" %}
+                            <span class="row__title" lang="{% if item.card.title_en %}en{% else %}ml{% endif %}">{{ item.card.title_en|default:item.card.title_ml }}</span>
+                        {% else %}
+                            <span class="row__title" lang="{% if item.card.summary_en %}en{% else %}ml{% endif %}">{{ item.card.summary_en|default:item.card.summary_ml }}</span>
+                        {% endif %}
+                        <span class="pair pair--tight">
+                            {% if item.note_en %}<span lang="en">{{ item.note_en }}</span>{% endif %}
+                            {% if item.note_ml %}<span lang="ml">{{ item.note_ml }}</span>{% endif %}
+                        </span>
+                    </span>
+                </a>
+            </li>
+        {% empty %}
+            {% t "corrections_list_empty" as l %}<li class="rows__empty" lang="{{ l.lang }}">{{ l }}</li>
+        {% endfor %}
+    </ol>
+{% endblock %}

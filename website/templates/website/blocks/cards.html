@@ -1,0 +1,6 @@
+{% comment %}Small cards side by side on a text page: a title and a line or two each.{% endcomment %}
+<div class="b-cards">
+    {% for item in value %}
+        <div class="card b-cards__card"><strong>{{ item.title }}</strong>{% if item.text %}<span class="muted-2">{{ item.text }}</span>{% endif %}</div>
+    {% endfor %}
+</div>

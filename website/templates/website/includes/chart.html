@@ -1,0 +1,23 @@
+{% comment %}
+    A fact sheet's chart of what the record shows: the squares, and beside
+    them the title, a key to each part in English and Malayalam, and the note.
+    `chart` is a presenters.ChartView. The squares carry a description for
+    screen readers; the key repeats it for everyone.
+{% endcomment %}
+<figure class="chart">
+    <div class="chart__grid" role="img" aria-label="{{ chart.description }}" style="--columns: {{ chart.columns }}">
+        {% for style in chart.squares %}<span class="square square--{{ style }}"></span>{% endfor %}
+    </div>
+    <figcaption class="chart__caption">
+        {% if chart.title_en %}<span class="chart__title" lang="en">{{ chart.title_en }}</span>{% endif %}
+        {% if chart.title_ml %}<span class="chart__title-ml" lang="ml">{{ chart.title_ml }}</span>{% endif %}
+        {% for part in chart.parts %}
+            <span class="chart__key">
+                <span class="square square--{{ part.style }} square--key" aria-hidden="true"></span>
+                <span>{% if part.label_en %}<span lang="en">{{ part.count }} {{ part.label_en }}</span>{% endif %}{% if part.label_en and part.label_ml %} · {% endif %}{% if part.label_ml %}<span lang="ml">{{ part.label_ml }} {{ part.count }}</span>{% endif %}</span>
+            </span>
+        {% endfor %}
+        {% if chart.note_en %}<span class="chart__note" lang="en">{{ chart.note_en }}</span>{% endif %}
+        {% if chart.note_ml %}<span class="chart__note" lang="ml">{{ chart.note_ml }}</span>{% endif %}
+    </figcaption>
+</figure>

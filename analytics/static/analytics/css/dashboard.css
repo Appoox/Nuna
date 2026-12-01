@@ -1,0 +1,895 @@
+/* ═══════════════════════════════════════════════════════════════════════
+   The analytics dashboard in the Wagtail admin (D104, 17).
+   ───────────────────────────────────────────────────────────────────────
+   Admin styling, not site styling: everything here is built on Wagtail's
+   own colour variables (--w-color-*), so the dashboard follows the admin's
+   light, dark and high-contrast themes without a palette of its own. The
+   only data colour is the bars' blue, the reference palette's first slot
+   in its light and dark steps (see analytics/js/dashboard.js) — apart
+   from the globe's map, whose colours are set in its own section at the
+   end (D112).
+   ═══════════════════════════════════════════════════════════════════════ */
+
+.analytics-dashboard {
+    --analytics-series: #2a78d6;
+    padding-bottom: 3rem;
+}
+
+.w-theme-dark .analytics-dashboard {
+    --analytics-series: #3987e5;
+}
+
+@media (prefers-color-scheme: dark) {
+    .w-theme-system .analytics-dashboard {
+        --analytics-series: #3987e5;
+    }
+}
+
+/* ── Filters: one row above everything they scope ─────────────────── */
+
+.analytics-filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem 1.5rem;
+    margin: 1rem 0 0.5rem;
+}
+
+.analytics-filters__group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+/* The custom dates appear once "Custom" is the period. */
+.analytics-filters__dates[data-custom-only] {
+    display: none;
+}
+
+.analytics-filters__dates label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 0.875rem;
+}
+
+.analytics-pill {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    padding: 0.3rem 0.75rem;
+    border: 1px solid var(--w-color-border-furniture);
+    border-radius: 999px;
+    font-size: 0.875rem;
+    cursor: pointer;
+}
+
+/* The radio itself is hidden but stays focusable; the pill shows focus. */
+.analytics-pill input {
+    position: absolute;
+    opacity: 0;
+    inset: 0;
+    cursor: pointer;
+}
+
+.analytics-pill:focus-within {
+    outline: 3px solid var(--w-color-focus);
+    outline-offset: 2px;
+}
+
+.analytics-pill.is-active {
+    border-color: var(--w-color-text-context);
+    background: var(--w-color-text-context);
+    color: var(--w-color-surface-page);
+    font-weight: 600;
+}
+
+.analytics-chips {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.875rem;
+}
+
+.analytics-chip {
+    padding: 0.15rem 0.6rem;
+    border: 1px solid var(--w-color-border-furniture);
+    border-radius: 999px;
+    text-decoration: none;
+}
+
+.analytics-period {
+    color: var(--w-color-text-meta);
+    font-size: 0.875rem;
+}
+
+.analytics-now {
+    display: block;
+    margin-top: 0.25rem;
+}
+
+/* ── Headline tiles ─────────────────────────────────────────────────── */
+
+.analytics-tiles {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+    gap: 1rem;
+    margin: 1rem 0 1.5rem;
+}
+
+.analytics-tile {
+    padding: 1rem 1.25rem;
+    border: 1px solid var(--w-color-border-furniture);
+    border-radius: 0.5rem;
+}
+
+.analytics-tile p {
+    margin: 0;
+}
+
+.analytics-tile__label {
+    color: var(--w-color-text-meta);
+    font-size: 0.875rem;
+}
+
+/* Proportional figures for a standalone number; tabular only in columns. */
+.analytics-tile__value {
+    font-size: 1.75rem;
+    font-weight: 600;
+    line-height: 1.2;
+}
+
+.analytics-tile__delta,
+.analytics-tile__previous {
+    color: var(--w-color-text-meta);
+    font-size: 0.8125rem;
+}
+
+/* ── Sections, cards, lists ─────────────────────────────────────────── */
+
+.analytics-section {
+    margin-top: 2.5rem;
+}
+
+.analytics-section__title {
+    margin: 0 0 0.5rem;
+    font-size: 1.25rem;
+}
+
+.analytics-section__subtitle {
+    margin: 1.5rem 0 0.5rem;
+    font-size: 1rem;
+}
+
+.analytics-section__note,
+.analytics-card__note {
+    margin: 0 0 1rem;
+    color: var(--w-color-text-meta);
+    font-size: 0.8125rem;
+}
+
+.analytics-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(22rem, 1fr));
+    gap: 1.25rem;
+}
+
+.analytics-card {
+    padding: 1rem 1.25rem;
+    border: 1px solid var(--w-color-border-furniture);
+    border-radius: 0.5rem;
+}
+
+.analytics-card__header {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 1rem;
+}
+
+.analytics-card__title {
+    margin: 0 0 0.5rem;
+    font-size: 1rem;
+}
+
+.analytics-card__export {
+    font-size: 0.8125rem;
+}
+
+.analytics-card__empty {
+    color: var(--w-color-text-meta);
+    font-size: 0.875rem;
+}
+
+.analytics-list {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.875rem;
+}
+
+.analytics-list th,
+.analytics-list td {
+    padding: 0.3rem 0;
+    border-top: 1px solid var(--w-color-border-furniture);
+    vertical-align: middle;
+}
+
+.analytics-list tbody tr:first-child th,
+.analytics-list tbody tr:first-child td {
+    border-top: 0;
+}
+
+/* The label sits over its bar: the bar is the row's share of the list,
+   one colour, thin, rounded at the data end only, a wash behind the text
+   so the label stays readable at full contrast. */
+.analytics-list__label {
+    position: relative;
+    font-weight: 400;
+    text-align: start;
+    word-break: break-word;
+}
+
+.analytics-list__bar {
+    position: absolute;
+    inset-block: 0.2rem;
+    inset-inline-start: 0;
+    width: var(--share);
+    background: color-mix(in srgb, var(--analytics-series) 16%, transparent);
+    border-start-end-radius: 4px;
+    border-end-end-radius: 4px;
+}
+
+.analytics-list__text {
+    position: relative;
+    padding-inline-start: 0.4rem;
+    /* A long name that wraps keeps that space on every line, not only the
+       first, so the second line does not start under the bar of ink a
+       pointed-at or selected row has at its start. */
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+}
+
+.analytics-list__count {
+    width: 1%;
+    padding-inline-start: 1rem;
+    text-align: end;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+.analytics-list__share {
+    display: inline-block;
+    min-width: 3.5em;
+    color: var(--w-color-text-meta);
+}
+
+.analytics-tag {
+    margin-inline-start: 0.35rem;
+    padding: 0 0.35rem;
+    border: 1px solid var(--w-color-border-furniture);
+    border-radius: 0.25rem;
+    font-size: 0.75rem;
+}
+
+/* ── Charts ─────────────────────────────────────────────────────────── */
+
+.analytics-chart {
+    margin: 0 0 1.5rem;
+}
+
+/* The height includes the axis labels, so nothing scrolls inside it. */
+.analytics-chart__plot {
+    position: relative;
+    height: 18rem;
+}
+
+.analytics-chart__table summary {
+    margin-top: 0.5rem;
+    font-size: 0.8125rem;
+    cursor: pointer;
+}
+
+.analytics-table {
+    margin-top: 0.5rem;
+    border-collapse: collapse;
+    font-size: 0.8125rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.analytics-table th,
+.analytics-table td {
+    padding: 0.2rem 0.75rem 0.2rem 0;
+    text-align: end;
+}
+
+.analytics-table th[scope="row"] {
+    text-align: start;
+    font-weight: 400;
+}
+
+.analytics-footer {
+    margin-top: 3rem;
+    color: var(--w-color-text-meta);
+    font-size: 0.8125rem;
+}
+
+/* ── The summary on the admin's home page ───────────────────────────── */
+
+.analytics-summary {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem 2.5rem;
+    margin-bottom: 1rem;
+}
+
+.analytics-summary__tile {
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+}
+
+.analytics-summary__label {
+    color: var(--w-color-text-meta);
+    font-size: 0.875rem;
+}
+
+.analytics-summary__value {
+    font-size: 1.5rem;
+}
+
+.analytics-summary__pages ol {
+    margin: 0.25rem 0 0;
+    padding-inline-start: 1.25rem;
+}
+
+/* ── Where visitors are: the globe and its table (D112) ─────────────────
+   The globe beside the Countries and Cities lists, which are its table:
+   every number on the map is in them. Drawn as SVG by
+   analytics/js/globe.js; every colour below is a CSS custom property, so
+   the map follows the admin's light and dark themes with no script.
+
+   Colours, checked with the dataviz skill's validator and colour maths
+   (light / dark):
+   - Five classes by share of all page views, one hue, light to dark in
+     the light theme and dark to light in the dark one (more = stronger
+     against that theme's page): the blue ramp's steps 300, 400, 500,
+     600, 700 and 500, 400, 300, 200, 100. Each passes the validator's
+     ordinal checks against the page, the ocean and the no-views land.
+   - No views: #e6e6e6 / #333333. The light grey is the darkest even grey
+     lighter than #e0e0e0 against which the lowest class still clears the
+     2:1 floor (2.01:1; #e0e0e0 measured 1.90:1). It is 1.16:1 against
+     the ocean, and the page-colour coastline keeps them apart.
+   - Ocean: #f6f6f8 / #1d1d1d, Wagtail's header surface in the light
+     theme and its darkest panel surface in the dark one, a step off the
+     page either way. Rim: Wagtail's field border grey (#c8c8c8 /
+     #5c5c5c).
+   - Borders between countries are gaps in the page colour, not lines.
+   - Hover, focus and the selected country: a two-tone outline, the
+     admin's ink over a page-colour halo, so it clears 4:1 against every
+     class; the admin's green focus colour alone measured under 3:1 on
+     the fills, so it marks only the map's own box when it has focus.
+   - City dots: the reference palette's orange (series two) with a
+     page-colour ring, distinct from every blue class for every common
+     kind of colour blindness (CVD ΔE 23 or more).
+   ─────────────────────────────────────────────────────────────────────── */
+
+.analytics-globe {
+    --globe-bin-0: #6da7ec;
+    --globe-bin-1: #3987e5;
+    --globe-bin-2: #256abf;
+    --globe-bin-3: #184f95;
+    --globe-bin-4: #0d366b;
+    --globe-none: #e6e6e6;
+    --globe-ocean: #f6f6f8;
+    --globe-rim: #c8c8c8;
+    /* The page colour: the gaps between countries, the halo under every
+       outline and the ring round every dot must be exactly the page. */
+    --globe-page: var(--w-color-surface-page, #ffffff);
+    --globe-ink: #262626;
+    --globe-city: #eb6834;
+    /* Decoration, kept quiet: the halo round the sphere, and the stars
+       (dark theme only). */
+    --globe-glow: #3987e5;
+    --globe-glow-opacity: 0.16;
+    --globe-star: #c8c8c8;
+    position: relative;
+    margin: 0;
+}
+
+.w-theme-dark .analytics-globe {
+    --globe-bin-0: #256abf;
+    --globe-bin-1: #3987e5;
+    --globe-bin-2: #6da7ec;
+    --globe-bin-3: #9ec5f4;
+    --globe-bin-4: #cde2fb;
+    --globe-none: #333333;
+    --globe-ocean: #1d1d1d;
+    --globe-rim: #5c5c5c;
+    --globe-ink: #f6f6f8;
+    --globe-city: #d95926;
+    --globe-glow-opacity: 0.3;
+}
+
+@media (prefers-color-scheme: dark) {
+    .w-theme-system .analytics-globe {
+        --globe-bin-0: #256abf;
+        --globe-bin-1: #3987e5;
+        --globe-bin-2: #6da7ec;
+        --globe-bin-3: #9ec5f4;
+        --globe-bin-4: #cde2fb;
+        --globe-none: #333333;
+        --globe-ocean: #1d1d1d;
+        --globe-rim: #5c5c5c;
+        --globe-ink: #f6f6f8;
+        --globe-city: #d95926;
+        --globe-glow-opacity: 0.3;
+    }
+}
+
+/* The globe and its lists side by side where there is room for both;
+   stacked, the globe first, on a narrower screen. */
+.analytics-places__layout {
+    display: grid;
+    gap: 1.25rem;
+    align-items: start;
+}
+
+.analytics-places__lists {
+    display: grid;
+    gap: 1.25rem;
+    min-width: 0;
+}
+
+@media (min-width: 70rem) {
+    .analytics-places__layout {
+        grid-template-columns: minmax(0, 3fr) minmax(20rem, 2fr);
+    }
+}
+
+/* ── Toolbar ── */
+
+.analytics-globe__toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1rem;
+    margin-bottom: 0.5rem;
+}
+
+.analytics-globe__views {
+    display: inline-flex;
+    gap: 0.25rem;
+}
+
+/* The row's gaps space the buttons; Wagtail's own margin between two
+   adjacent buttons would double them. */
+.analytics-globe__toolbar .button + .button {
+    margin-inline-start: 0;
+}
+
+/* The pressed view, and a running Rotate, read as chosen: the admin's
+   ink filled in, as the period pills above do. Hovered and focused too:
+   Wagtail's own .button-secondary:hover is as specific as a plain
+   [aria-pressed] rule, and straight after a click the pointer is still on
+   the button, so "Globe" and "Flat map" looked the same. */
+.analytics-globe__toolbar .button[aria-pressed="true"],
+.analytics-globe__toolbar .button[aria-pressed="true"]:hover,
+.analytics-globe__toolbar .button[aria-pressed="true"]:focus-visible {
+    border-color: var(--w-color-text-context);
+    background: var(--w-color-text-context);
+    color: var(--w-color-surface-page);
+}
+
+/* ── The stage: the map's box ── */
+
+/* A square for the globe, capped so it never fills a tall screen; a 2:1
+   box for the flat map (Equal Earth is 2.05:1, so it fits by its width).
+   The script reads the box's size and draws to it. Sized only once the
+   script has marked the figure with the view it shows (data-globe-
+   current, set before it measures): without the script there is no map,
+   and an empty square would only push the legend and notes down. */
+.analytics-globe__stage {
+    position: relative;
+    width: 100%;
+    border-radius: 0.5rem;
+}
+
+.analytics-globe[data-globe-current] .analytics-globe__stage {
+    aspect-ratio: 1;
+    max-height: min(34rem, 85vh);
+}
+
+.analytics-globe[data-globe-current="flat"] .analytics-globe__stage {
+    aspect-ratio: 2;
+    max-height: none;
+}
+
+/* One Tab stop for the whole map; the admin's own focus ring on its box
+   (3.03:1 on the light page, 5:1 on the dark one). */
+.analytics-globe__stage:focus-visible {
+    outline: 3px solid var(--w-color-focus);
+    outline-offset: 2px;
+}
+
+.analytics-globe__message {
+    margin: 0;
+    padding: 2rem 1rem;
+    color: var(--w-color-text-meta);
+    font-size: 0.875rem;
+    text-align: center;
+}
+
+/* Laid over the stage rather than inside its flow, so the drawing can
+   never stretch the box the script measures it from. */
+.analytics-globe__svg {
+    position: absolute;
+    inset: 0;
+    display: block;
+    /* A sideways drag turns the globe; an up-and-down swipe on a phone
+       still scrolls the page, which the globe would otherwise trap. */
+    touch-action: pan-y pinch-zoom;
+    cursor: grab;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.analytics-globe__svg.is-dragging {
+    cursor: grabbing;
+}
+
+/* Only the countries and the sphere answer the pointer: everything drawn
+   on top of them (outlines, dots) lets it through, and the script finds
+   the dot nearest the pointer itself, so a dot's target is 24px across
+   whatever its size. */
+.analytics-globe__svg * {
+    pointer-events: none;
+}
+
+.analytics-globe__svg .analytics-globe__sphere,
+.analytics-globe__svg .analytics-globe__country {
+    pointer-events: visiblePainted;
+}
+
+.analytics-globe__sphere {
+    fill: var(--globe-ocean);
+}
+
+.analytics-globe__rim {
+    fill: none;
+    stroke: var(--globe-rim);
+    stroke-width: 1px;
+}
+
+/* The halo round the sphere: a radial wash of the glow colour, fading
+   to nothing; the sphere covers its middle. */
+.analytics-globe__glow-stop {
+    stop-color: var(--globe-glow);
+    stop-opacity: var(--globe-glow-opacity);
+}
+
+.analytics-globe__glow-stop--end {
+    stop-opacity: 0;
+}
+
+/* The stars: dark theme and globe view only, and still. */
+.analytics-globe__stars {
+    display: none;
+    fill: var(--globe-star);
+}
+
+.w-theme-dark .analytics-globe__stars {
+    display: inline;
+}
+
+@media (prefers-color-scheme: dark) {
+    .w-theme-system .analytics-globe__stars {
+        display: inline;
+    }
+}
+
+.analytics-globe__country {
+    fill: var(--globe-none);
+    stroke: var(--globe-page);
+    stroke-width: 1px;
+    stroke-linejoin: round;
+}
+
+/* A country with views is a link to the dashboard filtered by it. */
+.analytics-globe__svg .analytics-globe__country[data-bin]:not([data-bin="none"]) {
+    cursor: pointer;
+}
+
+.analytics-globe__svg [data-bin="0"] { fill: var(--globe-bin-0); }
+.analytics-globe__svg [data-bin="1"] { fill: var(--globe-bin-1); }
+.analytics-globe__svg [data-bin="2"] { fill: var(--globe-bin-2); }
+.analytics-globe__svg [data-bin="3"] { fill: var(--globe-bin-3); }
+.analytics-globe__svg [data-bin="4"] { fill: var(--globe-bin-4); }
+
+/* Small islands of a country with views (D112, patch 03), drawn again
+   over the land by globe.js: the page-colour border above, half of it
+   inside every shape, would otherwise cover most of their fill and leave
+   a pale speck. The same width of border in their own class colour,
+   over the same outline, paints the page-colour one out exactly. */
+.analytics-globe__island {
+    stroke-width: 1px;
+    stroke-linejoin: round;
+}
+
+.analytics-globe__island[data-bin="0"] { stroke: var(--globe-bin-0); }
+.analytics-globe__island[data-bin="1"] { stroke: var(--globe-bin-1); }
+.analytics-globe__island[data-bin="2"] { stroke: var(--globe-bin-2); }
+.analytics-globe__island[data-bin="3"] { stroke: var(--globe-bin-3); }
+.analytics-globe__island[data-bin="4"] { stroke: var(--globe-bin-4); }
+
+/* A country too small to see, or a territory with no shape of its own,
+   is a dot in its class colour at its label point, with a page-colour
+   ring. */
+.analytics-globe__mark {
+    stroke: var(--globe-page);
+    stroke-width: 4px;
+    paint-order: stroke;
+}
+
+.analytics-globe__city {
+    fill: var(--globe-city);
+    stroke: var(--globe-page);
+    stroke-width: 4px;
+    paint-order: stroke;
+}
+
+/* The two-tone outline: a page-colour halo under the admin's ink. Thin
+   for hover, thicker for the keyboard and for the selected country. */
+.analytics-globe__outline {
+    fill: none;
+    stroke-linejoin: round;
+}
+
+.analytics-globe__outline--halo {
+    stroke: var(--globe-page);
+    stroke-width: 3.5px;
+}
+
+.analytics-globe__outline--ink {
+    stroke: var(--globe-ink);
+    stroke-width: 1.5px;
+}
+
+.analytics-globe__outline--focus.analytics-globe__outline--halo {
+    stroke-width: 6px;
+}
+
+.analytics-globe__outline--focus.analytics-globe__outline--ink {
+    stroke-width: 2px;
+}
+
+.analytics-globe__outline--selected.analytics-globe__outline--halo {
+    stroke-width: 5.5px;
+}
+
+.analytics-globe__outline--selected.analytics-globe__outline--ink {
+    stroke-width: 2.5px;
+}
+
+/* ── Tooltip ── */
+
+/* Values lead, labels follow. Never wider than the map; the pointer can
+   move onto it without it closing, and Escape closes it (WCAG 1.4.13). */
+.analytics-globe__tooltip {
+    position: absolute;
+    z-index: 2;
+    max-width: min(18rem, calc(100% - 1rem));
+    padding: 0.5rem 0.75rem;
+    border: 1px solid var(--w-color-border-field-default);
+    border-radius: 0.375rem;
+    background: var(--w-color-surface-page);
+    box-shadow: 0 2px 8px rgb(0 0 0 / 0.15);
+    color: var(--w-color-text-context);
+    font-size: 0.8125rem;
+    line-height: 1.4;
+}
+
+.analytics-globe__tooltip p {
+    margin: 0;
+}
+
+.analytics-globe__tooltip-value {
+    font-size: 0.9375rem;
+    font-weight: 600;
+}
+
+.analytics-globe__tooltip-name {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+/* A short stroke of the country's class colour, or the dot's orange,
+   beside the name: a line key rather than a box. */
+.analytics-globe__key {
+    flex: none;
+    width: 0.875rem;
+    height: 0.1875rem;
+    border-radius: 2px;
+    background: var(--globe-none);
+}
+
+.analytics-globe__key[data-bin="0"] { background: var(--globe-bin-0); }
+.analytics-globe__key[data-bin="1"] { background: var(--globe-bin-1); }
+.analytics-globe__key[data-bin="2"] { background: var(--globe-bin-2); }
+.analytics-globe__key[data-bin="3"] { background: var(--globe-bin-3); }
+.analytics-globe__key[data-bin="4"] { background: var(--globe-bin-4); }
+
+.analytics-globe__key[data-bin="city"] {
+    background: var(--globe-city);
+}
+
+.analytics-globe__tooltip-meta {
+    color: var(--w-color-text-meta);
+}
+
+.analytics-globe__tooltip-hint {
+    margin-top: 0.25rem !important;
+    color: var(--w-color-text-meta);
+    font-style: italic;
+}
+
+/* ── Help line, legend and notes ── */
+
+.analytics-globe__help {
+    margin: 0.5rem 0 0;
+    color: var(--w-color-text-meta);
+    font-size: 0.8125rem;
+}
+
+.analytics-globe__caption {
+    margin-top: 0.75rem;
+    font-size: 0.8125rem;
+}
+
+.analytics-globe__legend-title {
+    margin: 0 0 0.35rem;
+    font-weight: 600;
+}
+
+.analytics-globe__classes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem 1rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.analytics-globe__class {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+/* The swatches mirror the marks: a rectangle for an area fill, a dot for
+   a city. The pale "No views" grey gets a hairline in the rim colour,
+   or it would vanish into the page. */
+.analytics-globe__swatch {
+    width: 1rem;
+    height: 0.75rem;
+    border-radius: 2px;
+    background: var(--globe-none);
+}
+
+.analytics-globe__class[data-globe-bin="0"] .analytics-globe__swatch { background: var(--globe-bin-0); }
+.analytics-globe__class[data-globe-bin="1"] .analytics-globe__swatch { background: var(--globe-bin-1); }
+.analytics-globe__class[data-globe-bin="2"] .analytics-globe__swatch { background: var(--globe-bin-2); }
+.analytics-globe__class[data-globe-bin="3"] .analytics-globe__swatch { background: var(--globe-bin-3); }
+.analytics-globe__class[data-globe-bin="4"] .analytics-globe__swatch { background: var(--globe-bin-4); }
+
+.analytics-globe__class[data-globe-bin="none"] .analytics-globe__swatch {
+    box-shadow: inset 0 0 0 1px var(--globe-rim);
+}
+
+.analytics-globe__dot {
+    width: 0.625rem;
+    height: 0.625rem;
+    border-radius: 50%;
+    background: var(--globe-city);
+}
+
+/* "No views" and the city key start a new group after a little space. */
+.analytics-globe__class[data-globe-bin="none"] {
+    margin-inline-start: 0.75rem;
+}
+
+.analytics-globe__notes {
+    margin: 0.5rem 0 0;
+    padding-inline-start: 1.1rem;
+    color: var(--w-color-text-meta);
+}
+
+/* ── The Countries list, linked to the globe ── */
+
+/* The row of the country under the pointer on the globe, or whose row is
+   being pointed at: the admin's header wash, and a short bar of its ink at
+   the row's start — the wash alone is a single step off the page, too
+   faint to find in the dark theme. */
+.analytics-list tr.is-globe-active th,
+.analytics-list tr.is-globe-active td {
+    background: var(--w-color-surface-header);
+}
+
+.analytics-list tr.is-globe-active th {
+    box-shadow: inset 3px 0 0 var(--w-color-text-context);
+}
+
+/* The country the dashboard is drilled down to (?country=; D112, patch
+   03, answer C), which the list still shows among every other country.
+   Marked in the admin's ink, as the globe marks it with its thickest
+   ring: a bar at the row's start a pixel thicker than the hover mark's
+   (and declared after it, so it stays while the row is pointed at), the
+   name in bold, and a "Selected" tag in ink — the tag and the bold carry
+   it without colour, and keep it marked in forced-colours mode, which
+   drops the bar (a box shadow). */
+.analytics-list tr.is-selected th {
+    box-shadow: inset 4px 0 0 var(--w-color-text-context);
+}
+
+.analytics-list tr.is-selected .analytics-list__text a {
+    font-weight: 600;
+}
+
+.analytics-tag--selected {
+    border-color: var(--w-color-text-context);
+    background: var(--w-color-text-context);
+    color: var(--w-color-surface-page);
+    white-space: nowrap;
+}
+
+/* A selected row ranked past the first ten shows straight after the
+   tenth while the rows between are still behind "Show all": a dashed
+   rule above it says rows are left out there, so it does not read as
+   the eleventh. The dashboard's script hides those rows with `hidden`,
+   so the rule goes when "Show all" reveals them, and without the script
+   nothing is hidden and there is no rule. */
+.analytics-list tr[hidden] + tr.is-selected th,
+.analytics-list tr[hidden] + tr.is-selected td {
+    border-top: 1px dashed var(--w-color-text-meta);
+}
+
+.analytics-card__more {
+    margin-top: 0.75rem;
+}
+
+/* A country whose row is still behind "Show all": the button stands in
+   for the row, marked the same way, so pointing at the country on the
+   globe still shows where its row is. The rows are not revealed on
+   hover, which would move the page under the pointer. */
+.analytics-card__more.is-globe-active,
+.analytics-card__more.is-globe-active:hover {
+    background: var(--w-color-surface-header);
+    box-shadow: inset 3px 0 0 var(--w-color-text-context);
+}
+
+/* Windows' high-contrast (forced colours) mode repaints HTML backgrounds
+   with the system's Canvas colour, which would empty every legend swatch
+   and tooltip key while the map's own SVG fills stay as they are. Those
+   keep their colours here, so the legend still matches the map; and the
+   pressed toolbar button takes the system's highlight, as a selected
+   control does in that mode. */
+@media (forced-colors: active) {
+    .analytics-globe__swatch,
+    .analytics-globe__dot,
+    .analytics-globe__key {
+        forced-color-adjust: none;
+    }
+
+    .analytics-globe__toolbar .button[aria-pressed="true"],
+    .analytics-globe__toolbar .button[aria-pressed="true"]:hover,
+    .analytics-globe__toolbar .button[aria-pressed="true"]:focus-visible {
+        forced-color-adjust: none;
+        border-color: Highlight;
+        background: Highlight;
+        color: HighlightText;
+    }
+}
